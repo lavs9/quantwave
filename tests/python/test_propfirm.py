@@ -285,3 +285,199 @@ def test_trades_to_outcome_percentiles_ordered():
     assert result["computed"] is True
     tto = result["trades_to_outcome"]
     assert tto["p5"] <= tto["median"] <= tto["p95"]
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: trailing lock-at-breakeven, consistency/winning-days, EV, presets,
+# sensitivity analysis.
+# ---------------------------------------------------------------------------
+
+
+def test_trailing_lock_at_breakeven_less_strict_than_unconstrained_trailing():
+    # Climb +20% (to 120k), then pull back -12k (10% of 120k -> 108k).
+    # Unconstrained trailing (10% DD): floor at 120k * 0.90 = 108k -> breaches!
+    # Lock-at-breakeven trailing: floor caps at initial_balance = 100k -> survives!
+    pnls = [4000.0] * 5 + [-3000.0] * 4 + [2000.0] * 10
+    report = _make_report(pnls)
+    common = dict(
+        rule_set="trailing",
+        initial_balance=100_000.0,
+        profit_target_pct=0.25,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.90,
+        n_simulations=1000,
+        block_size=4,
+        seed=17,
+    )
+    unconstrained = propfirm.simulate_prop_firm_challenge(
+        report, trailing_lock_at_breakeven=False, **common
+    )
+    locked = propfirm.simulate_prop_firm_challenge(
+        report, trailing_lock_at_breakeven=True, **common
+    )
+    assert locked["pass_probability"] > unconstrained["pass_probability"]
+    assert (
+        locked["breach_breakdown"]["max_drawdown"]
+        <= unconstrained["breach_breakdown"]["max_drawdown"]
+    )
+
+
+def test_min_winning_days_gates_single_day_pass():
+    # All 10 trades on the SAME UTC day (day_spacing_seconds=0), hitting +20k total.
+    # With min_winning_days=0 it passes; with min_winning_days=3 it cannot pass (1 day).
+    report_same_day = _make_report([2000.0] * 10, day_spacing_seconds=0)
+    res_no_gate = propfirm.simulate_prop_firm_challenge(
+        report_same_day,
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.50,
+        n_simulations=200,
+        min_winning_days=0,
+        seed=5,
+    )
+    res_gated = propfirm.simulate_prop_firm_challenge(
+        report_same_day,
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.50,
+        n_simulations=200,
+        min_winning_days=3,
+        seed=5,
+    )
+    assert res_no_gate["pass_probability"] == pytest.approx(1.0)
+    assert res_gated["pass_probability"] == pytest.approx(0.0)
+    assert res_gated["breach_breakdown"]["ran_out_without_outcome"] == pytest.approx(1.0)
+
+
+def test_consistency_rule_max_single_day_profit_share():
+    # One massive +12k trade on day 0, rest tiny +100 trades on distinct days.
+    # Day 0 represents > 90% of total profit -> fails a 0.40 consistency rule.
+    pnls = [12_000.0] + [100.0] * 10
+    report = _make_report(pnls, day_spacing_seconds=86400)
+    res_loose = propfirm.simulate_prop_firm_challenge(
+        report,
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.50,
+        n_simulations=200,
+        block_size=1,
+        seed=12,
+    )
+    res_consistent = propfirm.simulate_prop_firm_challenge(
+        report,
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.50,
+        n_simulations=200,
+        block_size=1,
+        max_single_day_profit_share=0.40,
+        seed=12,
+    )
+    assert res_consistent["pass_probability"] < res_loose["pass_probability"]
+
+
+def test_economics_expected_attempts_and_net_ev():
+    # Guaranteed pass (p = 1.0) -> expected_attempts = 1.0, expected_total_fees = fee
+    report = _make_report([2500.0] * 10)
+    res_refund = propfirm.simulate_prop_firm_challenge(
+        report,
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.05,
+        n_simulations=200,
+        challenge_fee=500.0,
+        profit_split=0.80,
+        fee_refunded_on_pass=True,
+        seed=42,
+    )
+    econ = res_refund["economics"]
+    assert econ is not None
+    assert econ["expected_attempts"] == pytest.approx(1.0)
+    assert econ["expected_total_fees"] == pytest.approx(500.0)
+    assert econ["gross_target_payout"] == pytest.approx(8000.0)
+    assert econ["expected_net_ev"] == pytest.approx(8000.0)
+
+    res_no_refund = propfirm.simulate_prop_firm_challenge(
+        report,
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.05,
+        n_simulations=200,
+        challenge_fee=500.0,
+        profit_split=0.80,
+        fee_refunded_on_pass=False,
+        seed=42,
+    )
+    assert res_no_refund["economics"]["expected_net_ev"] == pytest.approx(7500.0)
+
+
+def test_presets_and_sensitivity_sweep():
+    report = _make_report([1500.0, -500.0, 2000.0, -400.0, 1200.0] * 6)
+    ftmo = propfirm.simulate_prop_firm_preset(report, "ftmo_100k", n_simulations=200, seed=7)
+    assert ftmo["preset"] == "ftmo_100k"
+    assert ftmo["computed"] is True
+    assert ftmo["economics"]["challenge_fee"] == pytest.approx(540.0)
+
+    with pytest.raises(ValueError):
+        propfirm.simulate_prop_firm_preset(report, "unknown_firm")
+
+    sweep = propfirm.prop_firm_sensitivity(
+        report,
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.05,
+        param_name="profit_target_pct",
+        values=[0.05, 0.10, 0.25],
+        n_simulations=200,
+        seed=7,
+    )
+    assert len(sweep) == 3
+    assert [row["param_value"] for row in sweep] == [0.05, 0.10, 0.25]
+    # Higher profit target cannot increase pass probability
+    assert sweep[0]["pass_probability"] >= sweep[1]["pass_probability"] >= sweep[2]["pass_probability"]
+
+    with pytest.raises(ValueError):
+        propfirm.prop_firm_sensitivity(
+            report,
+            rule_set="static",
+            initial_balance=100_000.0,
+            profit_target_pct=0.10,
+            max_drawdown_pct=0.10,
+            max_daily_loss_pct=0.05,
+            param_name="bogus_param",
+            values=[1, 2],
+        )
+
+
+def test_phase2_parameter_validation():
+    report = _make_report([100.0, -50.0])
+    base = dict(
+        rule_set="static",
+        initial_balance=100_000.0,
+        profit_target_pct=0.10,
+        max_drawdown_pct=0.10,
+        max_daily_loss_pct=0.05,
+        n_simulations=200,
+    )
+    with pytest.raises(ValueError):
+        propfirm.simulate_prop_firm_challenge(report, min_winning_days=-1, **base)
+    with pytest.raises(ValueError):
+        propfirm.simulate_prop_firm_challenge(report, max_single_day_profit_share=1.5, **base)
+    with pytest.raises(ValueError):
+        propfirm.simulate_prop_firm_challenge(report, challenge_fee=-10.0, **base)
+    with pytest.raises(ValueError):
+        propfirm.simulate_prop_firm_challenge(report, profit_split=0.0, **base)

@@ -169,6 +169,48 @@ _MIN_SIMULATIONS = 100  # below this, refuse to report a fabricated CI.
 
 _VALID_RULE_SETS = ("static", "trailing")
 
+PROP_FIRM_PRESETS: dict[str, dict] = {
+    "ftmo_100k": {
+        "rule_set": "static",
+        "initial_balance": 100_000.0,
+        "profit_target_pct": 0.10,
+        "max_drawdown_pct": 0.10,
+        "max_daily_loss_pct": 0.05,
+        "trailing_lock_at_breakeven": False,
+        "min_winning_days": 4,
+        "max_single_day_profit_share": None,
+        "challenge_fee": 540.0,
+        "profit_split": 0.80,
+        "fee_refunded_on_pass": True,
+    },
+    "topstep_50k": {
+        "rule_set": "trailing",
+        "initial_balance": 50_000.0,
+        "profit_target_pct": 0.06,
+        "max_drawdown_pct": 0.04,
+        "max_daily_loss_pct": 0.02,
+        "trailing_lock_at_breakeven": True,
+        "min_winning_days": 0,
+        "max_single_day_profit_share": 0.50,
+        "challenge_fee": 165.0,
+        "profit_split": 0.90,
+        "fee_refunded_on_pass": False,
+    },
+    "fundednext_100k": {
+        "rule_set": "static",
+        "initial_balance": 100_000.0,
+        "profit_target_pct": 0.08,
+        "max_drawdown_pct": 0.10,
+        "max_daily_loss_pct": 0.05,
+        "trailing_lock_at_breakeven": False,
+        "min_winning_days": 5,
+        "max_single_day_profit_share": None,
+        "challenge_fee": 549.0,
+        "profit_split": 0.80,
+        "fee_refunded_on_pass": True,
+    },
+}
+
 
 def _utc_date(ts: Optional[int]) -> Optional[str]:
     """UTC calendar date (as an ISO string key) for a Unix timestamp, or
@@ -221,6 +263,10 @@ def _simulate_one_path(
     profit_target_pct: float,
     max_drawdown_pct: float,
     max_daily_loss_pct: float,
+    *,
+    trailing_lock_at_breakeven: bool = False,
+    min_winning_days: int = 0,
+    max_single_day_profit_share: Optional[float] = None,
 ) -> tuple[str, int]:
     """Walk one resampled trade order trade-by-trade; return
     (outcome, trades_taken) where outcome is one of "pass",
@@ -237,6 +283,8 @@ def _simulate_one_path(
 
         if rule_set == "trailing":
             floor = peak_equity * (1.0 - max_drawdown_pct)
+            if trailing_lock_at_breakeven:
+                floor = min(initial_balance, floor)
         else:  # "static"
             floor = initial_balance * (1.0 - max_drawdown_pct)
 
@@ -255,9 +303,47 @@ def _simulate_one_path(
         if day_total <= -daily_loss_limit:
             return "daily_loss", i
         if equity >= target:
+            if min_winning_days > 0:
+                winning_days = sum(1 for v in day_pnl.values() if v > 0.0)
+                if winning_days < min_winning_days:
+                    continue
+            if max_single_day_profit_share is not None:
+                total_profit = equity - initial_balance
+                max_day_profit = max((v for v in day_pnl.values() if v > 0.0), default=0.0)
+                if total_profit <= 0.0 or (max_day_profit / total_profit) > max_single_day_profit_share:
+                    continue
             return "pass", i
 
     return "ran_out", len(order)
+
+
+def _compute_economics(
+    pass_probability: float,
+    initial_balance: float,
+    profit_target_pct: float,
+    challenge_fee: float,
+    profit_split: float,
+    fee_refunded_on_pass: bool,
+) -> dict:
+    """Compute expected attempts, expected total fees, and per-attempt net EV."""
+    gross_target_payout = initial_balance * profit_target_pct * profit_split
+    refund = challenge_fee if fee_refunded_on_pass else 0.0
+    if pass_probability > 0.0:
+        expected_attempts: Optional[float] = 1.0 / pass_probability
+        expected_total_fees: Optional[float] = challenge_fee / pass_probability
+    else:
+        expected_attempts = None
+        expected_total_fees = None
+    expected_net_ev = pass_probability * (gross_target_payout + refund) - challenge_fee
+    return {
+        "challenge_fee": float(challenge_fee),
+        "profit_split": float(profit_split),
+        "fee_refunded_on_pass": bool(fee_refunded_on_pass),
+        "expected_attempts": expected_attempts,
+        "expected_total_fees": expected_total_fees,
+        "gross_target_payout": gross_target_payout,
+        "expected_net_ev": expected_net_ev,
+    }
 
 
 def simulate_prop_firm_challenge(
@@ -270,6 +356,13 @@ def simulate_prop_firm_challenge(
     n_simulations: int = 2000,
     block_size: int = 8,
     seed: int = 42,
+    *,
+    trailing_lock_at_breakeven: bool = False,
+    min_winning_days: int = 0,
+    max_single_day_profit_share: Optional[float] = None,
+    challenge_fee: Optional[float] = None,
+    profit_split: float = 0.80,
+    fee_refunded_on_pass: bool = True,
 ) -> dict:
     """Monte Carlo-simulate prop-firm challenge outcomes by block-bootstrap
     resampling a backtest's closed-trade history.
@@ -337,6 +430,17 @@ def simulate_prop_firm_challenge(
         raise ValueError(
             f"rule_set must be one of {_VALID_RULE_SETS!r}, got {rule_set!r}"
         )
+    if min_winning_days < 0:
+        raise ValueError(f"min_winning_days must be >= 0, got {min_winning_days!r}")
+    if max_single_day_profit_share is not None and not (0.0 < max_single_day_profit_share <= 1.0):
+        raise ValueError(
+            "max_single_day_profit_share must be in (0, 1], "
+            f"got {max_single_day_profit_share!r}"
+        )
+    if challenge_fee is not None and challenge_fee < 0.0:
+        raise ValueError(f"challenge_fee must be >= 0, got {challenge_fee!r}")
+    if not (0.0 < profit_split <= 1.0):
+        raise ValueError(f"profit_split must be in (0, 1], got {profit_split!r}")
 
     pnls, exit_dates = _extract_trades(report)
     n_trades = len(pnls)
@@ -350,6 +454,7 @@ def simulate_prop_firm_challenge(
             "pass_ci_high": None,
             "breach_breakdown": None,
             "trades_to_outcome": None,
+            "economics": None,
         }
 
     rng = random.Random(seed)
@@ -367,6 +472,9 @@ def simulate_prop_firm_challenge(
             profit_target_pct,
             max_drawdown_pct,
             max_daily_loss_pct,
+            trailing_lock_at_breakeven=trailing_lock_at_breakeven,
+            min_winning_days=min_winning_days,
+            max_single_day_profit_share=max_single_day_profit_share,
         )
         outcomes.append(outcome)
         trade_counts.append(taken)
@@ -388,6 +496,19 @@ def simulate_prop_firm_challenge(
         idx = round((len(trade_counts_sorted) - 1) * p)
         return float(trade_counts_sorted[idx])
 
+    economics = (
+        _compute_economics(
+            pass_probability,
+            initial_balance,
+            profit_target_pct,
+            challenge_fee,
+            profit_split,
+            fee_refunded_on_pass,
+        )
+        if challenge_fee is not None
+        else None
+    )
+
     return {
         "n_simulations": n_simulations,
         "computed": True,
@@ -404,4 +525,85 @@ def simulate_prop_firm_challenge(
             "median": statistics.median(trade_counts),
             "p95": _pctile(0.95),
         },
+        "economics": economics,
     }
+
+
+def simulate_prop_firm_preset(
+    report,
+    preset: str,
+    n_simulations: int = 2000,
+    block_size: int = 8,
+    seed: int = 42,
+    **overrides,
+) -> dict:
+    """Run :func:`simulate_prop_firm_challenge` using a named preset from
+    :data:`PROP_FIRM_PRESETS` (with optional parameter overrides)."""
+    if preset not in PROP_FIRM_PRESETS:
+        raise ValueError(
+            f"Unknown preset {preset!r}; available: {sorted(PROP_FIRM_PRESETS)}"
+        )
+    cfg = {**PROP_FIRM_PRESETS[preset], **overrides}
+    out = simulate_prop_firm_challenge(
+        report,
+        n_simulations=n_simulations,
+        block_size=block_size,
+        seed=seed,
+        **cfg,
+    )
+    out["preset"] = preset
+    return out
+
+
+_SENSITIVITY_PARAMS = frozenset(
+    {
+        "profit_target_pct",
+        "max_drawdown_pct",
+        "max_daily_loss_pct",
+        "block_size",
+        "min_winning_days",
+        "max_single_day_profit_share",
+        "challenge_fee",
+    }
+)
+
+
+def prop_firm_sensitivity(
+    report,
+    rule_set: str,
+    initial_balance: float,
+    profit_target_pct: float,
+    max_drawdown_pct: float,
+    max_daily_loss_pct: float,
+    *,
+    param_name: str,
+    values: list,
+    n_simulations: int = 2000,
+    block_size: int = 8,
+    seed: int = 42,
+    **kwargs,
+) -> list[dict]:
+    """Sweep ``param_name`` across ``values`` and return one simulation result
+    dict per value (tagged with ``{"param_name": param_name, "param_value": v}``)."""
+    if param_name not in _SENSITIVITY_PARAMS:
+        raise ValueError(
+            f"Unsupported sensitivity param {param_name!r}; "
+            f"expected one of {sorted(_SENSITIVITY_PARAMS)}"
+        )
+    base = {
+        "rule_set": rule_set,
+        "initial_balance": initial_balance,
+        "profit_target_pct": profit_target_pct,
+        "max_drawdown_pct": max_drawdown_pct,
+        "max_daily_loss_pct": max_daily_loss_pct,
+        "n_simulations": n_simulations,
+        "block_size": block_size,
+        "seed": seed,
+        **kwargs,
+    }
+    results: list[dict] = []
+    for val in values:
+        run_kwargs = {**base, param_name: val}
+        res = simulate_prop_firm_challenge(report, **run_kwargs)
+        results.append({"param_name": param_name, "param_value": val, **res})
+    return results
