@@ -121,7 +121,7 @@ def test_all_matches_individual_function_calls(ohlcv_df: pl.DataFrame):
         expected = f(ohlcv_df, **f.parameters)
         if isinstance(expected, tuple):
             for field, exp_arr in zip(f.output_names, expected):
-                col = f"{name}_{field}"
+                col = field if field.startswith(f"{name}_") else f"{name}_{field}"
                 assert col in result.columns, f"missing column {col}"
                 got = result[col].to_numpy()
                 assert np.allclose(got, exp_arr, equal_nan=True), name

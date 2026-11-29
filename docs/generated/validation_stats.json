@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-27T10:56:03Z",
+  "generated_at": "2026-11-29T16:05:23Z",
   "indicator_count": 230,
   "metadata_with_gold_file": 222,
   "gold_fixture_count": 28,
@@ -36,11 +36,11 @@
   "python_gold_parity_count": 26,
   "python_gold_parity_deferred": 2,
   "rust_tests_by_package": {
-    "quantwave-core": 766,
-    "quantwave-polars": 47,
+    "quantwave-core": 772,
+    "quantwave-polars": 48,
     "quantwave-backtest": 209
   },
-  "rust_test_total": 1022,
+  "rust_test_total": 1029,
   "proptest_blocks": 171,
   "batch_streaming_parity_checks": 4,
   "talib_parity_test_fns": 134,

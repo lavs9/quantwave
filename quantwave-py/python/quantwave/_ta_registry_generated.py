@@ -597,6 +597,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "native_batch": "dsma",
         "native_streaming": "Dsma",
     },
+    "efficiency_ratio": {
+        "slug": "efficiency_ratio",
+        "polars_method": "efficiency_ratio",
+        "native_batch": None,
+        "native_streaming": None,
+    },
     "ehlers_autocorrelation": {
         "slug": "ehlers_autocorrelation",
         "polars_method": None,
@@ -704,6 +710,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "polars_method": "gap_momentum",
         "native_batch": "gap_momentum",
         "native_streaming": "GapMomentum",
+    },
+    "garman_klass_vol": {
+        "slug": "garman_klass_vol",
+        "polars_method": "garman_klass_vol",
+        "native_batch": None,
+        "native_streaming": None,
     },
     "gaussian_filter": {
         "slug": "gaussian_filter",
@@ -1023,6 +1035,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "native_batch": "pairsrotation",
         "native_streaming": "PairsRotation",
     },
+    "parkinson_vol": {
+        "slug": "parkinson_vol",
+        "polars_method": "parkinson_vol",
+        "native_batch": None,
+        "native_streaming": None,
+    },
     "percent_rank": {
         "slug": "percent_rank",
         "polars_method": "percent_rank",
@@ -1106,6 +1124,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "polars_method": None,
         "native_batch": "rocketrsi",
         "native_streaming": "RocketRsi",
+    },
+    "rogers_satchell_vol": {
+        "slug": "rogers_satchell_vol",
+        "polars_method": "rogers_satchell_vol",
+        "native_batch": None,
+        "native_streaming": None,
     },
     "roofing_filter": {
         "slug": "roofing_filter",
@@ -1377,6 +1401,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "native_batch": "wma",
         "native_streaming": "Wma",
     },
+    "yang_zhang_vol": {
+        "slug": "yang_zhang_vol",
+        "polars_method": "yang_zhang_vol",
+        "native_batch": None,
+        "native_streaming": None,
+    },
     "zero_lag": {
         "slug": "zero_lag",
         "polars_method": None,
@@ -1397,7 +1427,7 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
     },
 }
 
-METADATA_SLUG_COUNT: int = 230
+METADATA_SLUG_COUNT: int = 235
 
 UNBOUND_SLUGS: tuple[str, ...] = (
     "choch",

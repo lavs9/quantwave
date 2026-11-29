@@ -2281,6 +2281,33 @@
     "boundary_kind": "scalar"
   },
   {
+    "slug": "efficiency_ratio",
+    "name": "Efficiency Ratio",
+    "description": "Kaufman's Efficiency Ratio (ER) measures trend efficiency as net price change divided by total path length.",
+    "usage": "Use values near 1.0 to identify strong directional trends and values near 0.0 to detect noisy, choppy ranges.",
+    "category": "Trend",
+    "keywords": [
+      "trend",
+      "efficiency",
+      "noise",
+      "kaufman"
+    ],
+    "params": [
+      {
+        "name": "period",
+        "default": "10",
+        "description": "Lookback period for signal/noise ratio"
+      }
+    ],
+    "formula_source": "Kaufman, P. J. (2005), New Trading Systems and Methods, 4th ed.",
+    "formula_latex": "\\[ER_t = \\frac{|C_t - C_{t-n}|}{\\sum_{i=t-n+1}^{t} |C_i - C_{i-1}|}\\]",
+    "gold_standard_file": "",
+    "ehlers_summary": "Introduced by Perry Kaufman in New Trading Systems and Methods (4th ed.), the Efficiency Ratio normalizes net price displacement over N bars by the sum of absolute bar-to-bar changes, yielding a bounded [0, 1] trend-quality metric.",
+    "struct_name": "EfficiencyRatio",
+    "source_file": "kama",
+    "boundary_kind": "scalar"
+  },
+  {
     "slug": "ehlers_autocorrelation",
     "name": "Ehlers Autocorrelation",
     "description": "Computes Pearson correlation of smoothed price with its lags to identify market structure.",
@@ -2834,6 +2861,33 @@
     "ehlers_summary": "Perry J. Kaufman introduced Gap Momentum as a way to quantify price gaps relative to their cumulative volatility, similar to an On-Balance Volume (OBV) logic applied to opening gaps. It helps traders identify if gap-driven momentum is increasing or decreasing by comparing the sum of upward gaps against downward gaps over a rolling window. — Perry Kaufman, S&C 2024",
     "struct_name": "GapMomentum",
     "source_file": "gap_momentum",
+    "boundary_kind": "scalar"
+  },
+  {
+    "slug": "garman_klass_vol",
+    "name": "Garman-Klass Volatility",
+    "description": "OHLC volatility estimator combining high-low range and open-close return.",
+    "usage": "Use for higher-precision intraday volatility estimation without overnight jump components.",
+    "category": "Volatility",
+    "keywords": [
+      "volatility",
+      "range",
+      "ohlc",
+      "garman-klass"
+    ],
+    "params": [
+      {
+        "name": "period",
+        "default": "20",
+        "description": "Rolling estimation window"
+      }
+    ],
+    "formula_source": "Garman, M. B., & Klass, M. J. (1980), Journal of Business 53(1), 67-78",
+    "formula_latex": "\\[\\sigma_{GK} = \\sqrt{\\frac{1}{n} \\sum_{i=1}^{n} \\left[\\frac{1}{2}\\left(\\ln \\frac{H_i}{L_i}\\right)^2 - (2\\ln 2 - 1)\\left(\\ln \\frac{C_i}{O_i}\\right)^2\\right]}\\]",
+    "gold_standard_file": "",
+    "ehlers_summary": "Developed by Mark Garman and Michael Klass (1980), this estimator extends Parkinson by incorporating open and close prices to further reduce estimation variance when markets trade continuously.",
+    "struct_name": "GarmanKlassVol",
+    "source_file": "volatility_estimators",
     "boundary_kind": "scalar"
   },
   {
@@ -4447,6 +4501,33 @@
     "boundary_kind": "scalar"
   },
   {
+    "slug": "parkinson_vol",
+    "name": "Parkinson Volatility",
+    "description": "Range-based volatility estimator using high and low log-ratios.",
+    "usage": "Use as a higher-efficiency alternative to close-to-close volatility when intraday high/low extremes are available.",
+    "category": "Volatility",
+    "keywords": [
+      "volatility",
+      "range",
+      "ohlc",
+      "parkinson"
+    ],
+    "params": [
+      {
+        "name": "period",
+        "default": "20",
+        "description": "Rolling estimation window"
+      }
+    ],
+    "formula_source": "Parkinson, M. (1980), Journal of Business 53(1), 61-65",
+    "formula_latex": "\\[\\sigma_P = \\sqrt{\\frac{1}{4 n \\ln 2} \\sum_{i=1}^{n} \\left(\\ln \\frac{H_i}{L_i}\\right)^2}\\]",
+    "gold_standard_file": "",
+    "ehlers_summary": "Introduced by Michael Parkinson (1980), this estimator computes volatility from the squared log high-low range scaled by 1/(4 ln 2), achieving roughly 5x statistical efficiency over close-to-close variance under continuous geometric Brownian motion.",
+    "struct_name": "ParkinsonVol",
+    "source_file": "volatility_estimators",
+    "boundary_kind": "scalar"
+  },
+  {
     "slug": "percent_rank",
     "name": "Percent Rank",
     "description": "Where the current value sits inside its own trailing window, as the fraction of window values less than or equal to it.",
@@ -4844,6 +4925,34 @@
     "ehlers_summary": "RocketRSI improves upon standard RSI by first smoothing the momentum with a SuperSmoother filter to eliminate high-frequency noise. The resulting RSI is then passed through a Fisher Transform to create clear, actionable signals at cyclical turning points.",
     "struct_name": "RocketRsi",
     "source_file": "rocket_rsi",
+    "boundary_kind": "scalar"
+  },
+  {
+    "slug": "rogers_satchell_vol",
+    "name": "Rogers-Satchell Volatility",
+    "description": "Drift-independent OHLC range volatility estimator.",
+    "usage": "Use in strongly trending markets where non-zero drift would bias Parkinson or Garman-Klass.",
+    "category": "Volatility",
+    "keywords": [
+      "volatility",
+      "range",
+      "ohlc",
+      "rogers-satchell",
+      "drift-independent"
+    ],
+    "params": [
+      {
+        "name": "period",
+        "default": "20",
+        "description": "Rolling estimation window"
+      }
+    ],
+    "formula_source": "Rogers, L. C. G., & Satchell, S. E. (1991), Annals of Applied Probability 1(4), 504-512",
+    "formula_latex": "\\[\\sigma_{RS} = \\sqrt{\\frac{1}{n} \\sum_{i=1}^{n} \\left[\\ln\\frac{H_i}{C_i}\\ln\\frac{H_i}{O_i} + \\ln\\frac{L_i}{C_i}\\ln\\frac{L_i}{O_i}\\right]}\\]",
+    "gold_standard_file": "",
+    "ehlers_summary": "Proposed by Rogers and Satchell (1991), this estimator remains unbiased under arbitrary non-zero price drift by combining log(H/C)*log(H/O) and log(L/C)*log(L/O).",
+    "struct_name": "RogersSatchellVol",
+    "source_file": "volatility_estimators",
     "boundary_kind": "scalar"
   },
   {
@@ -6257,6 +6366,34 @@
     "ehlers_summary": "The core smoothing algorithms — SMA, EMA, WMA — are the building blocks of nearly all technical indicators. EMA applies exponential decay weighting (alpha = 2/(n+1)), SMA applies uniform weighting over N bars, and WMA applies linearly increasing weights emphasizing more recent bars.",
     "struct_name": "Wma",
     "source_file": "smoothing",
+    "boundary_kind": "scalar"
+  },
+  {
+    "slug": "yang_zhang_vol",
+    "name": "Yang-Zhang Volatility",
+    "description": "Minimum-variance OHLC volatility estimator handling both drift and overnight jumps.",
+    "usage": "Use as the most statistically efficient OHLC volatility estimator for equities and daily bars with opening gaps.",
+    "category": "Volatility",
+    "keywords": [
+      "volatility",
+      "range",
+      "ohlc",
+      "yang-zhang",
+      "overnight-gap"
+    ],
+    "params": [
+      {
+        "name": "period",
+        "default": "20",
+        "description": "Rolling estimation window (minimum 2)"
+      }
+    ],
+    "formula_source": "Yang, D., & Zhang, Q. (2000), Journal of Business 73(3), 477-492",
+    "formula_latex": "\\[\\sigma_{YZ} = \\sqrt{\\sigma_o^2 + k\\sigma_c^2 + (1-k)\\sigma_{rs}^2}, \\quad k = \\frac{0.34}{1.34 + \\frac{n+1}{n-1}}\\]",
+    "gold_standard_file": "",
+    "ehlers_summary": "Yang and Zhang (2000) combined overnight jump variance, open-to-close variance, and Rogers-Satchell range variance with optimal weighting k to achieve an unbiased, minimum-variance estimator under both drift and opening gaps.",
+    "struct_name": "YangZhangVol",
+    "source_file": "volatility_estimators",
     "boundary_kind": "scalar"
   },
   {

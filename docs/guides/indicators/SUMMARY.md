@@ -214,6 +214,11 @@
     - Moving Averages
         - [Adaptive Exponential Moving Average](native/adaptive_exponential_moving_average.md)
         - [True Range Adjusted Exponential Moving Average](native/true_range_adjusted_exponential_moving_average.md)
+    - Volatility
+        - [Garman-Klass Volatility](native/garman_klass_volatility.md)
+        - [Parkinson Volatility](native/parkinson_volatility.md)
+        - [Rogers-Satchell Volatility](native/rogers_satchell_volatility.md)
+        - [Yang-Zhang Volatility](native/yang_zhang_volatility.md)
     - Volume
         - [Session VWAP with Standard Deviation Bands](native/session_vwap_with_standard_deviation_bands.md)
         - [Volume Positive Negative](native/volume_positive_negative.md)
@@ -248,6 +253,8 @@
         - [choch](native/choch.md)
         - [fair_value_gap](native/fair_value_gap.md)
         - [order_block](native/order_block.md)
+    - Trend
+        - [Efficiency Ratio](native/efficiency_ratio.md)
 - [Regime Detection](regimes/index.md)
     - [ldhmm-Style HMM Workflow](regimes/ldhmm_workflow.md)
 - [Ehlers DSP Guide](ehlers/index.md)

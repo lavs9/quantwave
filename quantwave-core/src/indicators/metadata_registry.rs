@@ -64,6 +64,7 @@ use crate::indicators::instantaneous_trendline::INSTANTANEOUS_TRENDLINE_METADATA
 use crate::indicators::inverse_fisher::INVERSE_FISHER_METADATA;
 use crate::indicators::just_ignore_them::UNDERSAMPLED_DOUBLE_MA_METADATA;
 use crate::indicators::kalman::KALMAN_FILTER_METADATA;
+use crate::indicators::kama::EFFICIENCY_RATIO_METADATA;
 use crate::indicators::kama::KAMA_METADATA;
 use crate::indicators::keltner::KELTNER_METADATA;
 use crate::indicators::kinematic_kalman::KINEMATIC_KALMAN_METADATA;
@@ -220,6 +221,10 @@ use crate::indicators::usi::USI_METADATA;
 use crate::indicators::volatility::ATR_METADATA;
 use crate::indicators::volatility::NATR_METADATA;
 use crate::indicators::volatility::TRUE_RANGE_METADATA;
+use crate::indicators::volatility_estimators::GARMAN_KLASS_VOL_METADATA;
+use crate::indicators::volatility_estimators::PARKINSON_VOL_METADATA;
+use crate::indicators::volatility_estimators::ROGERS_SATCHELL_VOL_METADATA;
+use crate::indicators::volatility_estimators::YANG_ZHANG_VOL_METADATA;
 use crate::indicators::volume::AD_METADATA;
 use crate::indicators::volume::ADOSC_METADATA;
 use crate::indicators::volume::OBV_METADATA;
@@ -828,6 +833,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         source_file: "dsma",
     },
     RegisteredMetadata {
+        slug: "efficiency_ratio",
+        meta: &EFFICIENCY_RATIO_METADATA,
+        struct_name: "EfficiencyRatio",
+        source_file: "kama",
+    },
+    RegisteredMetadata {
         slug: "ehlers_autocorrelation",
         meta: &EHLERS_AUTOCORRELATION_METADATA,
         struct_name: "EhlersAutocorrelation",
@@ -934,6 +945,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         meta: &GAP_MOMENTUM_METADATA,
         struct_name: "GapMomentum",
         source_file: "gap_momentum",
+    },
+    RegisteredMetadata {
+        slug: "garman_klass_vol",
+        meta: &GARMAN_KLASS_VOL_METADATA,
+        struct_name: "GarmanKlassVol",
+        source_file: "volatility_estimators",
     },
     RegisteredMetadata {
         slug: "gaussian_filter",
@@ -1254,6 +1271,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         source_file: "pairs_rotation",
     },
     RegisteredMetadata {
+        slug: "parkinson_vol",
+        meta: &PARKINSON_VOL_METADATA,
+        struct_name: "ParkinsonVol",
+        source_file: "volatility_estimators",
+    },
+    RegisteredMetadata {
         slug: "percent_rank",
         meta: &PERCENT_RANK_METADATA,
         struct_name: "PercentRank",
@@ -1336,6 +1359,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         meta: &ROC_METADATA,
         struct_name: "",
         source_file: "momentum",
+    },
+    RegisteredMetadata {
+        slug: "rogers_satchell_vol",
+        meta: &ROGERS_SATCHELL_VOL_METADATA,
+        struct_name: "RogersSatchellVol",
+        source_file: "volatility_estimators",
     },
     RegisteredMetadata {
         slug: "roofing_filter",
@@ -1608,6 +1637,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         source_file: "smoothing",
     },
     RegisteredMetadata {
+        slug: "yang_zhang_vol",
+        meta: &YANG_ZHANG_VOL_METADATA,
+        struct_name: "YangZhangVol",
+        source_file: "volatility_estimators",
+    },
+    RegisteredMetadata {
         slug: "zero_lag",
         meta: &ZERO_LAG_METADATA,
         struct_name: "ZeroLag",
@@ -1726,6 +1761,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &DMH_METADATA,
     &DONCHIAN_METADATA,
     &DSMA_METADATA,
+    &EFFICIENCY_RATIO_METADATA,
     &EHLERS_AUTOCORRELATION_METADATA,
     &EHLERS_FILTER_METADATA,
     &EHLERS_LOOPS_METADATA,
@@ -1744,6 +1780,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &FRAC_DIFF_METADATA,
     &FRAMA_METADATA,
     &GAP_MOMENTUM_METADATA,
+    &GARMAN_KLASS_VOL_METADATA,
     &GAUSSIAN_FILTER_METADATA,
     &GAUSSIAN_HMM_METADATA,
     &GENERALIZED_LAGUERRE_METADATA,
@@ -1797,6 +1834,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &ORB_METADATA,
     &ORDER_BLOCK_METADATA,
     &PAIRS_ROTATION_METADATA,
+    &PARKINSON_VOL_METADATA,
     &PERCENT_RANK_METADATA,
     &PHASOR_METADATA,
     &PIVOT_POINTS_METADATA,
@@ -1811,6 +1849,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &REVERSION_INDEX_METADATA,
     &ROCKET_RSI_METADATA,
     &ROC_METADATA,
+    &ROGERS_SATCHELL_VOL_METADATA,
     &ROOFING_FILTER_METADATA,
     &RSIH_METADATA,
     &RSI_METADATA,
@@ -1856,9 +1895,10 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &WCLPRICE_METADATA,
     &WILLR_METADATA,
     &WMA_METADATA,
+    &YANG_ZHANG_VOL_METADATA,
     &ZERO_LAG_METADATA,
     &ZLEMA_METADATA,
     &ZSCORE_METADATA,
 ];
 
-pub const METADATA_COUNT: usize = 230;
+pub const METADATA_COUNT: usize = 235;

@@ -137,6 +137,7 @@ pub mod universal_oscillator;
 pub mod usi;
 pub mod vfi;
 pub mod volatility;
+pub mod volatility_estimators;
 pub mod volume;
 pub mod volume_profile;
 pub mod vortex;

@@ -94,7 +94,7 @@ _HAND_METADATA: Dict[str, IndicatorMeta] = {
     "willr": IndicatorMeta("willr", ["period"], {}, ["high", "low", "close"], ["willr"], 14, "Momentum"),
     "roc": IndicatorMeta("roc", ["period"], {}, ["close"], ["roc"], 10, "Momentum"),
     "mom": IndicatorMeta("mom", ["period"], {}, ["close"], ["mom"], 10, "Momentum"),
-    "aroon": IndicatorMeta("aroon", ["period"], {}, ["high", "low"], ["aroon_up", "aroon_down"], 14, "Momentum"),
+    "aroon": IndicatorMeta("aroon", ["period"], {}, ["high", "low"], ["aroon_down", "aroon_up"], 14, "Momentum"),
 
     # Overlap / Moving Averages
     "sma": IndicatorMeta("sma", ["period"], {}, ["close"], ["sma"], 20, "Overlap"),

@@ -1,6 +1,6 @@
 # Native Indicators
 
-QuantWave ships **230 production-grade native indicators** in Rust with bit-identical batch (Polars `.ta()`) and streaming (`Next<T>`) parity.
+QuantWave ships **235 production-grade native indicators** in Rust with bit-identical batch (Polars `.ta()`) and streaming (`Next<T>`) parity.
 
 Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md).
 
@@ -15,7 +15,7 @@ Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md
 
 ## Complete indicator catalog
 
-**230 indicators** across 15 categories. Click any name for formulas, parameters, usage examples, edge cases, and sources.
+**235 indicators** across 17 categories. Click any name for formulas, parameters, usage examples, edge cases, and sources.
 
 ### Price Action (5)
 
@@ -252,6 +252,15 @@ Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md
 | [Adaptive Exponential Moving Average](adaptive_exponential_moving_average.md) | `adaptive_ema` |
 | [True Range Adjusted Exponential Moving Average](true_range_adjusted_exponential_moving_average.md) | `tradj_ema` |
 
+### Volatility (4)
+
+| Indicator | Slug |
+|-----------|------|
+| [Garman-Klass Volatility](garman_klass_volatility.md) | `garman_klass_vol` |
+| [Parkinson Volatility](parkinson_volatility.md) | `parkinson_vol` |
+| [Rogers-Satchell Volatility](rogers_satchell_volatility.md) | `rogers_satchell_vol` |
+| [Yang-Zhang Volatility](yang_zhang_volatility.md) | `yang_zhang_vol` |
+
 ### Volume (3)
 
 | Indicator | Slug |
@@ -321,3 +330,9 @@ Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md
 | [choch](choch.md) | `choch` |
 | [fair_value_gap](fair_value_gap.md) | `fair_value_gap` |
 | [order_block](order_block.md) | `order_block` |
+
+### Trend (1)
+
+| Indicator | Slug |
+|-----------|------|
+| [Efficiency Ratio](efficiency_ratio.md) | `efficiency_ratio` |

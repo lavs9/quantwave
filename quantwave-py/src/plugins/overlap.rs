@@ -33,6 +33,58 @@ fn kama(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
     super::drivers::eval_1in_1out_skip_nan(&inputs[0], KAMA::new(kwargs.timeperiod))
 }
 
+#[polars_expr(output_type=Float64)]
+fn efficiency_ratio(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_1in_1out_skip_nan(
+        &inputs[0],
+        quantwave_core::EfficiencyRatio::new(kwargs.timeperiod),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn parkinson_vol(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_4in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        quantwave_core::ParkinsonVolatility::new(kwargs.timeperiod),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn garman_klass_vol(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_4in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        quantwave_core::GarmanKlassVolatility::new(kwargs.timeperiod),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn rogers_satchell_vol(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_4in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        quantwave_core::RogersSatchellVolatility::new(kwargs.timeperiod),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn yang_zhang_vol(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_4in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        quantwave_core::YangZhangVolatility::new(kwargs.timeperiod),
+    )
+}
+
 #[derive(Deserialize)]
 struct T3Kwargs {
     timeperiod: usize,

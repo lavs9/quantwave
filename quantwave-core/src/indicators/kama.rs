@@ -77,6 +77,78 @@ impl Next<f64> for Kama {
     }
 }
 
+/// Standalone Kaufman Efficiency Ratio (ER) in `[0.0, 1.0]`.
+///
+/// Measures directional price efficiency as `|C_t - C_{t-n}| / sum(|C_i - C_{i-1}|)`.
+#[derive(Debug, Clone)]
+pub struct EfficiencyRatio {
+    period: usize,
+    window: VecDeque<f64>,
+}
+
+impl EfficiencyRatio {
+    pub fn new(period: usize) -> Self {
+        let p = period.max(1);
+        Self {
+            period: p,
+            window: VecDeque::with_capacity(p + 1),
+        }
+    }
+}
+
+impl From<usize> for EfficiencyRatio {
+    fn from(p: usize) -> Self {
+        Self::new(p)
+    }
+}
+
+impl Default for EfficiencyRatio {
+    fn default() -> Self {
+        Self::new(10)
+    }
+}
+
+impl Next<f64> for EfficiencyRatio {
+    type Output = f64;
+
+    fn next(&mut self, input: f64) -> Self::Output {
+        if !input.is_finite() {
+            return f64::NAN;
+        }
+        self.window.push_front(input);
+        if self.window.len() > self.period + 1 {
+            self.window.pop_back();
+        }
+        if self.window.len() <= self.period {
+            return f64::NAN;
+        }
+        let oldest = self.window.back().copied().unwrap_or(input);
+        let signal = (input - oldest).abs();
+        let mut noise = 0.0;
+        for i in 0..self.period {
+            noise += (self.window[i] - self.window[i + 1]).abs();
+        }
+        if noise != 0.0 { signal / noise } else { 0.0 }
+    }
+}
+
+pub const EFFICIENCY_RATIO_METADATA: IndicatorMetadata = IndicatorMetadata {
+    name: "Efficiency Ratio",
+    description: "Kaufman's Efficiency Ratio (ER) measures trend efficiency as net price change divided by total path length.",
+    usage: "Use values near 1.0 to identify strong directional trends and values near 0.0 to detect noisy, choppy ranges.",
+    keywords: &["trend", "efficiency", "noise", "kaufman"],
+    ehlers_summary: "Introduced by Perry Kaufman in New Trading Systems and Methods (4th ed.), the Efficiency Ratio normalizes net price displacement over N bars by the sum of absolute bar-to-bar changes, yielding a bounded [0, 1] trend-quality metric.",
+    params: &[ParamDef {
+        name: "period",
+        default: "10",
+        description: "Lookback period for signal/noise ratio",
+    }],
+    formula_source: "Kaufman, P. J. (2005), New Trading Systems and Methods, 4th ed.",
+    formula_latex: r#"\[ER_t = \frac{|C_t - C_{t-n}|}{\sum_{i=t-n+1}^{t} |C_i - C_{i-1}|}\]"#,
+    gold_standard_file: "",
+    category: "Trend",
+};
+
 pub const KAMA_METADATA: IndicatorMetadata = IndicatorMetadata {
     name: "KAMA",
     description: "Kaufman's Adaptive Moving Average adjusts its sensitivity based on market volatility.",
@@ -168,5 +240,20 @@ mod tests {
                 prev_kama = Some(current_kama);
             }
         }
+    }
+
+    #[test]
+    fn test_efficiency_ratio_bounds() {
+        let mut er = EfficiencyRatio::new(3);
+        assert!(er.next(100.0).is_nan());
+        assert!(er.next(101.0).is_nan());
+        assert!(er.next(102.0).is_nan());
+        // Monotonic trend -> ER == 1.0
+        approx::assert_relative_eq!(er.next(103.0), 1.0, epsilon = 1e-12);
+        // Flat -> 0.0
+        let mut er2 = EfficiencyRatio::new(2);
+        er2.next(10.0);
+        er2.next(10.0);
+        approx::assert_relative_eq!(er2.next(10.0), 0.0, epsilon = 1e-12);
     }
 }

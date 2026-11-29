@@ -1,7 +1,7 @@
 //! # quantwave-core
 //!
 //! Core technical-analysis engine for [QuantWave](https://lavs9.github.io/quantwave/):
-//! **230** native indicators, Ehlers DSP, price-action detectors, regime features,
+//! **235** native indicators, Ehlers DSP, price-action detectors, regime features,
 //! and the [`Next<Input>`](traits::Next) streaming trait that powers batch/streaming parity.
 //!
 //! ## Quick start (streaming)
@@ -57,6 +57,7 @@ pub use indicators::heikin_ashi::HeikinAshi;
 pub use indicators::hma::HMA;
 pub use indicators::ichimoku::IchimokuCloud;
 pub use indicators::kagi::{KagiBuilder, KagiLine, kagi_atr_batch, kagi_batch};
+pub use indicators::kama::EfficiencyRatio;
 pub use indicators::keltner::KeltnerChannels;
 pub use indicators::ma_type::{InvalidMaType, MaType};
 pub use indicators::market_structure::{
@@ -112,7 +113,10 @@ pub use indicators::tema::{TEMA, ZLEMA};
 pub use indicators::tradj_ema::TRAdjEMA;
 pub use indicators::ttm_squeeze::TTMSqueeze;
 pub use indicators::vfi::Vfi;
-pub use indicators::volatility::{AtrSeed, ATR, TaATR, TaNATR, TaTRANGE, TrueRange};
+pub use indicators::volatility::{ATR, AtrSeed, TaATR, TaNATR, TaTRANGE, TrueRange};
+pub use indicators::volatility_estimators::{
+    GarmanKlassVolatility, ParkinsonVolatility, RogersSatchellVolatility, YangZhangVolatility,
+};
 pub use indicators::volume::*;
 pub use indicators::volume_profile::{
     BarData, PriceBin, ValueAreaMethod, VolumeAllocationMethod, VolumeProfile, VolumeProfileState,
@@ -121,9 +125,9 @@ pub use indicators::vortex::VortexIndicator;
 pub use indicators::vpn::VPNIndicator;
 pub use indicators::vwap::AnchoredVWAP;
 pub use indicators::wavetrend::WaveTrend;
+pub use options_india::OptionType;
 pub use streaming::{StreamingReadiness, TrackedNext, track, warmup_from_params};
 pub use traits::{IndicatorConfig, Next, SmoothingAlgorithm};
-pub use options_india::OptionType;
 
 // NOTE: `pub use talib_rs as talib;` was removed — talib-rs is a parity oracle
 // used from `#[cfg(test)]` and `benches/`, never from the shipped library

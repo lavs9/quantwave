@@ -136,6 +136,81 @@ impl<'a> QuantWaveNamespace<'a> {
     pub fn kama(self, name: &str, period: usize) -> LazyFrame {
         self.math_operator_1_in_1_out_period::<KAMA>(name, period, "kama")
     }
+    pub fn efficiency_ratio(self, name: &str, period: usize) -> LazyFrame {
+        self.math_operator_1_in_1_out_period::<quantwave_core::EfficiencyRatio>(
+            name,
+            period,
+            "efficiency_ratio",
+        )
+    }
+    pub fn parkinson_vol(
+        self,
+        open: &str,
+        high: &str,
+        low: &str,
+        close: &str,
+        period: usize,
+    ) -> LazyFrame {
+        self.ta_4_in_1_out_period::<quantwave_core::ParkinsonVolatility>(
+            open,
+            high,
+            low,
+            close,
+            period,
+            "parkinson_vol",
+        )
+    }
+    pub fn garman_klass_vol(
+        self,
+        open: &str,
+        high: &str,
+        low: &str,
+        close: &str,
+        period: usize,
+    ) -> LazyFrame {
+        self.ta_4_in_1_out_period::<quantwave_core::GarmanKlassVolatility>(
+            open,
+            high,
+            low,
+            close,
+            period,
+            "garman_klass_vol",
+        )
+    }
+    pub fn rogers_satchell_vol(
+        self,
+        open: &str,
+        high: &str,
+        low: &str,
+        close: &str,
+        period: usize,
+    ) -> LazyFrame {
+        self.ta_4_in_1_out_period::<quantwave_core::RogersSatchellVolatility>(
+            open,
+            high,
+            low,
+            close,
+            period,
+            "rogers_satchell_vol",
+        )
+    }
+    pub fn yang_zhang_vol(
+        self,
+        open: &str,
+        high: &str,
+        low: &str,
+        close: &str,
+        period: usize,
+    ) -> LazyFrame {
+        self.ta_4_in_1_out_period::<quantwave_core::YangZhangVolatility>(
+            open,
+            high,
+            low,
+            close,
+            period,
+            "yang_zhang_vol",
+        )
+    }
     pub fn midpoint(self, name: &str, period: usize) -> LazyFrame {
         self.math_operator_1_in_1_out_period::<MIDPOINT>(name, period, "midpoint")
     }
@@ -1560,6 +1635,58 @@ impl<'a> QuantWaveNamespace<'a> {
                     ca4,
                     &output_name_for_closure,
                     I::default(),
+                );
+                Ok(Some(Column::from(out)))
+            },
+            GetOutput::from_type(DataType::Float64),
+        )
+        .alias(&output_name_str)])
+    }
+
+    fn ta_4_in_1_out_period<I>(
+        self,
+        in1: &str,
+        in2: &str,
+        in3: &str,
+        in4: &str,
+        period: usize,
+        output_name: &str,
+    ) -> LazyFrame
+    where
+        I: Next<(f64, f64, f64, f64), Output = f64> + From<usize> + Send + Sync + 'static,
+    {
+        let in1_str = in1.to_string();
+        let in2_str = in2.to_string();
+        let in3_str = in3.to_string();
+        let in4_str = in4.to_string();
+        let output_name_str = output_name.to_string();
+        let output_name_for_closure = output_name_str.clone();
+        self.0.clone().with_columns([as_struct(vec![
+            col(&in1_str),
+            col(&in2_str),
+            col(&in3_str),
+            col(&in4_str),
+        ])
+        .map(
+            move |s| {
+                let ca = s.struct_()?;
+                let s1 = ca.field_by_name(&in1_str)?;
+                let s2 = ca.field_by_name(&in2_str)?;
+                let s3 = ca.field_by_name(&in3_str)?;
+                let s4 = ca.field_by_name(&in4_str)?;
+
+                let ca1 = s1.f64()?;
+                let ca2 = s2.f64()?;
+                let ca3 = s3.f64()?;
+                let ca4 = s4.f64()?;
+
+                let out = drivers::map_4in_1out_nan_on_null(
+                    ca1,
+                    ca2,
+                    ca3,
+                    ca4,
+                    &output_name_for_closure,
+                    I::from(period),
                 );
                 Ok(Some(Column::from(out)))
             },

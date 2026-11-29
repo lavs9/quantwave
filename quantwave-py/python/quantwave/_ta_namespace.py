@@ -582,6 +582,38 @@ Boundary Conditions & Error Behavior:
 """
         return register_plugin_function(args=[self._expr], plugin_path=Path(__file__).parent, function_name="kama", is_elementwise=False, kwargs={"timeperiod": timeperiod})
 
+    def efficiency_ratio(self, timeperiod: int = 10) -> pl.Expr:
+        """Kaufman Efficiency Ratio (ER) in [0, 1]."""
+        return register_plugin_function(args=[self._expr], plugin_path=Path(__file__).parent, function_name="efficiency_ratio", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def parkinson_vol(self, high: str | pl.Expr, low: str | pl.Expr, close: str | pl.Expr, timeperiod: int = 20) -> pl.Expr:
+        """Parkinson (1980) high-low range volatility estimator. Note: self must be open."""
+        if isinstance(high, str): high = pl.col(high)
+        if isinstance(low, str): low = pl.col(low)
+        if isinstance(close, str): close = pl.col(close)
+        return register_plugin_function(args=[self._expr, high, low, close], plugin_path=Path(__file__).parent, function_name="parkinson_vol", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def garman_klass_vol(self, high: str | pl.Expr, low: str | pl.Expr, close: str | pl.Expr, timeperiod: int = 20) -> pl.Expr:
+        """Garman-Klass (1980) OHLC volatility estimator. Note: self must be open."""
+        if isinstance(high, str): high = pl.col(high)
+        if isinstance(low, str): low = pl.col(low)
+        if isinstance(close, str): close = pl.col(close)
+        return register_plugin_function(args=[self._expr, high, low, close], plugin_path=Path(__file__).parent, function_name="garman_klass_vol", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def rogers_satchell_vol(self, high: str | pl.Expr, low: str | pl.Expr, close: str | pl.Expr, timeperiod: int = 20) -> pl.Expr:
+        """Rogers-Satchell (1991) drift-independent OHLC volatility estimator. Note: self must be open."""
+        if isinstance(high, str): high = pl.col(high)
+        if isinstance(low, str): low = pl.col(low)
+        if isinstance(close, str): close = pl.col(close)
+        return register_plugin_function(args=[self._expr, high, low, close], plugin_path=Path(__file__).parent, function_name="rogers_satchell_vol", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def yang_zhang_vol(self, high: str | pl.Expr, low: str | pl.Expr, close: str | pl.Expr, timeperiod: int = 20) -> pl.Expr:
+        """Yang-Zhang (2000) minimum-variance OHLC volatility estimator. Note: self must be open."""
+        if isinstance(high, str): high = pl.col(high)
+        if isinstance(low, str): low = pl.col(low)
+        if isinstance(close, str): close = pl.col(close)
+        return register_plugin_function(args=[self._expr, high, low, close], plugin_path=Path(__file__).parent, function_name="yang_zhang_vol", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
     def t3(self, timeperiod: int = 5, vfactor: float = 0.7) -> pl.Expr:
         """Triple Exponential Moving Average (T3).
 

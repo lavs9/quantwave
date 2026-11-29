@@ -105,6 +105,7 @@ class ta:
     dmh: Any
     donchian: Any
     dsma: Any
+    efficiency_ratio: Any
     ehlers_autocorrelation: Any
     ehlers_filter: Any
     ehlers_loops: Any
@@ -123,6 +124,7 @@ class ta:
     fractals: Any
     frama: Any
     gap_momentum: Any
+    garman_klass_vol: Any
     gaussian_filter: Any
     gaussian_hmm: Any
     generalized_laguerre: Any
@@ -176,6 +178,7 @@ class ta:
     orb: Any
     order_block: Any
     pairs_rotation: Any
+    parkinson_vol: Any
     percent_rank: Any
     phasor: Any
     pivot_points: Any
@@ -190,6 +193,7 @@ class ta:
     reversion_index: Any
     roc: Any
     rocket_rsi: Any
+    rogers_satchell_vol: Any
     roofing_filter: Any
     rsi: Any
     rsih: Any
@@ -235,6 +239,7 @@ class ta:
     wclprice: Any
     willr: Any
     wma: Any
+    yang_zhang_vol: Any
     zero_lag: Any
     zlema: Any
     zscore: Any
