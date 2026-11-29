@@ -32,6 +32,7 @@ approx = "0.5"
 serde = { version = "1.0", features = ["derive"] }
 rustfft = "6"
 rand = "0.10"
+rayon = "1.12"
 serde_json = "1.0"
 criterion = { version = "0.8", features = ["html_reports"] }
 log = "0.4"

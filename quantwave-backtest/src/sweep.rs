@@ -7,6 +7,7 @@ use crate::{
     BacktestConfig, BacktestEngine, BacktestError, PerformanceMetrics, internal_invariant,
 };
 use polars::prelude::*;
+use rayon::prelude::*;
 use std::collections::HashMap;
 
 /// One grid point: parameter values and the signal column to backtest.
@@ -46,7 +47,7 @@ pub fn single_param_variants(
         .collect())
 }
 
-/// Run backtests for each variant and return a param × metrics DataFrame.
+/// Run backtests for each variant in parallel and return a param × metrics DataFrame.
 pub fn run_param_sweep(
     lf: LazyFrame,
     variants: &[SweepVariant],
@@ -59,11 +60,9 @@ pub fn run_param_sweep(
     }
 
     let param_keys = sorted_param_keys(variants);
-    let mut param_cols: HashMap<String, Vec<f64>> =
-        param_keys.iter().map(|k| (k.clone(), Vec::new())).collect();
-    let mut metric_cols: HashMap<&'static str, Vec<f64>> = PerformanceMetrics::column_names()
+    let mut param_cols: HashMap<String, Vec<f64>> = param_keys
         .iter()
-        .map(|&name| (name, Vec::new()))
+        .map(|k| (k.clone(), Vec::with_capacity(variants.len())))
         .collect();
 
     for variant in variants {
@@ -82,10 +81,26 @@ pub fn run_param_sweep(
                 })?
                 .push(value);
         }
+    }
 
-        let mut config = base_config.clone();
-        config.signal_col = variant.signal_col.clone();
-        let report = BacktestEngine::new(config).backtest_with_report(lf.clone())?;
+    // Materialize once so upstream lazy plans are not re-executed per variant and
+    // each Rayon worker can cheaply clone the Arc-backed DataFrame.
+    let df = lf.collect()?;
+    let reports = variants
+        .par_iter()
+        .map(|variant| {
+            let mut config = base_config.clone();
+            config.signal_col = variant.signal_col.clone();
+            BacktestEngine::new(config).backtest_with_report(df.clone().lazy())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut metric_cols: HashMap<&'static str, Vec<f64>> = PerformanceMetrics::column_names()
+        .iter()
+        .map(|&name| (name, Vec::with_capacity(variants.len())))
+        .collect();
+
+    for report in &reports {
         for (name, value) in report.metrics.row_iter() {
             metric_cols
                 .get_mut(name)
@@ -98,7 +113,8 @@ pub fn run_param_sweep(
         }
     }
 
-    let mut columns: Vec<Column> = Vec::new();
+    let mut columns: Vec<Column> =
+        Vec::with_capacity(param_keys.len() + PerformanceMetrics::column_names().len());
     for key in &param_keys {
         columns.push(Column::new(
             PlSmallStr::from_str(key),

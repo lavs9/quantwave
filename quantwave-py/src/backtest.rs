@@ -517,18 +517,22 @@ impl PyBacktestEngine {
         }
     }
 
-    fn run(&self, df: &Bound<'_, PyAny>) -> PyResult<PyBacktestResult> {
-        let result = self
-            .inner
-            .run(dataframe_from_py(df)?.lazy())
+    fn run(&self, py: Python<'_>, df: &Bound<'_, PyAny>) -> PyResult<PyBacktestResult> {
+        let df = dataframe_from_py(df)?;
+        let result = py
+            .allow_threads(|| self.inner.run(df.lazy()))
             .map_err(map_err)?;
         Ok(PyBacktestResult { inner: result })
     }
 
-    fn backtest_with_report(&self, df: &Bound<'_, PyAny>) -> PyResult<PyBacktestReport> {
-        let report = self
-            .inner
-            .backtest_with_report(dataframe_from_py(df)?.lazy())
+    fn backtest_with_report(
+        &self,
+        py: Python<'_>,
+        df: &Bound<'_, PyAny>,
+    ) -> PyResult<PyBacktestReport> {
+        let df = dataframe_from_py(df)?;
+        let report = py
+            .allow_threads(|| self.inner.backtest_with_report(df.lazy()))
             .map_err(map_err)?;
         Ok(PyBacktestReport { inner: report })
     }
@@ -538,9 +542,9 @@ impl PyBacktestEngine {
         py: Python<'py>,
         df: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let metrics = self
-            .inner
-            .run_metrics_only(dataframe_from_py(df)?.lazy())
+        let df = dataframe_from_py(df)?;
+        let metrics = py
+            .allow_threads(|| self.inner.run_metrics_only(df.lazy()))
             .map_err(map_err)?;
         metrics_to_dict(py, &metrics)
     }
@@ -664,8 +668,9 @@ impl PyBacktestReport {
         py: Python<'py>,
         benchmark_returns: Vec<f64>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let metrics =
-            PerformanceMetrics::from_result_with_benchmark(&self.inner.result, &benchmark_returns);
+        let metrics = py.allow_threads(|| {
+            PerformanceMetrics::from_result_with_benchmark(&self.inner.result, &benchmark_returns)
+        });
         extended_metrics_to_dict(py, &metrics)
     }
 
@@ -677,35 +682,38 @@ impl PyBacktestReport {
     #[pyo3(signature = (title=None, seed=None, run_metadata=None, benchmark_returns=None, rolling_window=None))]
     fn to_html(
         &self,
+        py: Python<'_>,
         title: Option<String>,
         seed: Option<u64>,
         run_metadata: Option<Vec<(String, String)>>,
         benchmark_returns: Option<Vec<f64>>,
         rolling_window: Option<usize>,
     ) -> String {
-        let opts = TearsheetOptions {
-            title: title.unwrap_or_else(|| "QuantWave Backtest Report".to_string()),
-            seed,
-            run_metadata: run_metadata.unwrap_or_default(),
-            rolling_window: rolling_window.unwrap_or(20),
-            ..Default::default()
-        };
+        py.allow_threads(|| {
+            let opts = TearsheetOptions {
+                title: title.unwrap_or_else(|| "QuantWave Backtest Report".to_string()),
+                seed,
+                run_metadata: run_metadata.unwrap_or_default(),
+                rolling_window: rolling_window.unwrap_or(20),
+                ..Default::default()
+            };
 
-        let metrics = match &benchmark_returns {
-            Some(bench) => {
-                PerformanceMetrics::from_result_with_benchmark(&self.inner.result, bench)
-            }
-            None => self.inner.metrics.clone(),
-        };
-        let report_view = BacktestReport {
-            result: BacktestResult {
-                trades: self.inner.result.trades.clone(),
-                equity_curve: self.inner.result.equity_curve.clone(),
-                stats: self.inner.result.stats.clone(),
-            },
-            metrics,
-        };
-        render_tearsheet_html(&report_view, &opts)
+            let metrics = match &benchmark_returns {
+                Some(bench) => {
+                    PerformanceMetrics::from_result_with_benchmark(&self.inner.result, bench)
+                }
+                None => self.inner.metrics.clone(),
+            };
+            let report_view = BacktestReport {
+                result: BacktestResult {
+                    trades: self.inner.result.trades.clone(),
+                    equity_curve: self.inner.result.equity_curve.clone(),
+                    stats: self.inner.result.stats.clone(),
+                },
+                metrics,
+            };
+            render_tearsheet_html(&report_view, &opts)
+        })
     }
 
     /// Write tear sheet HTML to `path`.
@@ -713,6 +721,7 @@ impl PyBacktestReport {
     #[pyo3(signature = (path, title=None, seed=None, run_metadata=None, benchmark_returns=None, rolling_window=None))]
     fn save_html(
         &self,
+        py: Python<'_>,
         path: &str,
         title: Option<String>,
         seed: Option<u64>,
@@ -720,8 +729,15 @@ impl PyBacktestReport {
         benchmark_returns: Option<Vec<f64>>,
         rolling_window: Option<usize>,
     ) -> PyResult<()> {
-        let html = self.to_html(title, seed, run_metadata, benchmark_returns, rolling_window);
-        std::fs::write(path, html)
+        let html = self.to_html(
+            py,
+            title,
+            seed,
+            run_metadata,
+            benchmark_returns,
+            rolling_window,
+        );
+        py.allow_threads(|| std::fs::write(path, html))
             .map_err(|e| PyErr::new::<pyo3::exceptions::PyIOError, _>(e.to_string()))
     }
 }
@@ -765,8 +781,9 @@ fn monte_carlo_trade_bootstrap_py<'py>(
         n_simulations,
         seed,
     };
-    let summary =
-        monte_carlo_trade_bootstrap(&result.inner, initial_cash, &cfg).map_err(map_err)?;
+    let summary = py
+        .allow_threads(|| monte_carlo_trade_bootstrap(&result.inner, initial_cash, &cfg))
+        .map_err(map_err)?;
     mc_summary_to_dict(py, &summary)
 }
 
@@ -784,13 +801,16 @@ fn monte_carlo_return_paths_py<'py>(
         seed,
         n_bars_forward,
     };
-    let summary = monte_carlo_return_paths(&result.inner, &cfg).map_err(map_err)?;
+    let summary = py
+        .allow_threads(|| monte_carlo_return_paths(&result.inner, &cfg))
+        .map_err(map_err)?;
     mc_path_summary_to_dict(py, &summary)
 }
 
 #[pyfunction]
 #[pyo3(signature = (df, config, train_bars, test_bars, step_bars=None))]
 fn run_walk_forward_py(
+    py: Python<'_>,
     df: &Bound<'_, PyAny>,
     config: PyBacktestConfig,
     train_bars: usize,
@@ -799,8 +819,10 @@ fn run_walk_forward_py(
 ) -> PyResult<PyDataFrame> {
     let mut wf = WalkForwardConfig::new(train_bars, test_bars);
     wf.step_bars = step_bars;
-    let out =
-        run_walk_forward(dataframe_from_py(df)?.lazy(), &config.inner, &wf).map_err(map_err)?;
+    let df = dataframe_from_py(df)?;
+    let out = py
+        .allow_threads(|| run_walk_forward(df.lazy(), &config.inner, &wf))
+        .map_err(map_err)?;
     Ok(PyDataFrame(out))
 }
 
@@ -821,6 +843,7 @@ fn sweep_variants_from_py_list(variants: &Bound<'_, PyList>) -> PyResult<Vec<Swe
 ))]
 #[allow(clippy::too_many_arguments)]
 fn run_walk_forward_optimize_py(
+    py: Python<'_>,
     df: &Bound<'_, PyAny>,
     config: PyBacktestConfig,
     train_bars: usize,
@@ -838,15 +861,19 @@ fn run_walk_forward_optimize_py(
     wf.overfit_threshold = overfit_threshold;
     let sweep_variants = sweep_variants_from_py_list(variants)?;
     let in_fold_optimizer = parse_in_fold_optimizer(optimizer, n_trials, seed)?;
-    let out = run_walk_forward_optimize_with(
-        dataframe_from_py(df)?.lazy(),
-        &config.inner,
-        &wf,
-        &sweep_variants,
-        objective_metric,
-        &in_fold_optimizer,
-    )
-    .map_err(map_err)?;
+    let df = dataframe_from_py(df)?;
+    let out = py
+        .allow_threads(|| {
+            run_walk_forward_optimize_with(
+                df.lazy(),
+                &config.inner,
+                &wf,
+                &sweep_variants,
+                objective_metric,
+                &in_fold_optimizer,
+            )
+        })
+        .map_err(map_err)?;
     Ok(PyDataFrame(out))
 }
 
@@ -1167,6 +1194,7 @@ fn order_equity_to_df(points: &[quantwave_backtest::EquityPoint]) -> PyResult<Da
 ))]
 #[allow(clippy::too_many_arguments)]
 fn order_backtest_py(
+    py: Python<'_>,
     df: &Bound<'_, PyAny>,
     orders: &Bound<'_, PyAny>,
     timestamp_col: &str,
@@ -1202,18 +1230,21 @@ fn order_backtest_py(
         initial_cash,
     });
 
-    let (trades, equity) = run_order_simulation(
-        &timestamps,
-        &opens,
-        &highs,
-        &lows,
-        &closes,
-        |i| orders_by_bar[i].clone(),
-        &exec,
-    );
+    let (trades_df, equity_df) = py.allow_threads(|| -> PyResult<(DataFrame, DataFrame)> {
+        let (trades, equity) = run_order_simulation(
+            &timestamps,
+            &opens,
+            &highs,
+            &lows,
+            &closes,
+            |i| orders_by_bar[i].clone(),
+            &exec,
+        );
+        let trades_df = order_trades_to_df(&trades)?;
+        let equity_df = order_equity_to_df(&equity)?;
+        Ok((trades_df, equity_df))
+    })?;
 
-    let trades_df = order_trades_to_df(&trades)?;
-    let equity_df = order_equity_to_df(&equity)?;
     Ok((PyDataFrame(trades_df), PyDataFrame(equity_df)))
 }
 

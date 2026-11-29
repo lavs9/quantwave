@@ -4,9 +4,11 @@
 //! v1: no in-fold parameter optimization — each fold backtests the OOS window only.
 
 use crate::{
-    BacktestConfig, BacktestEngine, BacktestError, PerformanceMetrics, internal_invariant,
+    BacktestConfig, BacktestEngine, BacktestError, BacktestReport, PerformanceMetrics,
+    internal_invariant,
 };
 use polars::prelude::*;
+use rayon::prelude::*;
 use std::collections::HashMap;
 
 /// Rolling walk-forward configuration (bar counts on the unique timestamp index).
@@ -36,7 +38,36 @@ impl WalkForwardConfig {
     }
 }
 
-/// Run walk-forward OOS backtests; returns fold × metrics DataFrame.
+struct FoldWindow {
+    fold_id: usize,
+    train_start: i64,
+    train_end: i64,
+    oos_start: i64,
+    oos_end: i64,
+}
+
+fn build_fold_windows(timestamps: &[i64], wf: &WalkForwardConfig) -> Vec<FoldWindow> {
+    let step = wf.step();
+    let mut windows = Vec::new();
+    let mut start = 0usize;
+    let mut fold_id = 0usize;
+    while start + wf.train_bars + wf.test_bars <= timestamps.len() {
+        let test_start_idx = start + wf.train_bars;
+        let test_end_idx = test_start_idx + wf.test_bars;
+        windows.push(FoldWindow {
+            fold_id,
+            train_start: timestamps[start],
+            train_end: timestamps[test_start_idx - 1],
+            oos_start: timestamps[test_start_idx],
+            oos_end: timestamps[test_end_idx - 1],
+        });
+        fold_id += 1;
+        start += step;
+    }
+    windows
+}
+
+/// Run walk-forward OOS backtests in parallel; returns fold × metrics DataFrame.
 pub fn run_walk_forward(
     lf: LazyFrame,
     base_config: &BacktestConfig,
@@ -55,36 +86,42 @@ pub fn run_walk_forward(
 
     let ts_col = &base_config.timestamp_col;
     let timestamps = unique_sorted_timestamps(&df, ts_col)?;
-    let step = wf.step();
-    let mut fold_id = 0usize;
-    let mut fold_ids = Vec::new();
-    let mut oos_start = Vec::new();
-    let mut oos_end = Vec::new();
-    let mut train_lens = Vec::new();
-    let mut test_lens = Vec::new();
+    let windows = build_fold_windows(&timestamps, wf);
+    if windows.is_empty() {
+        return Err(BacktestError::InvalidInput(format!(
+            "insufficient bars for walk-forward: need >= {} unique timestamps, got {}",
+            wf.train_bars + wf.test_bars,
+            timestamps.len()
+        )));
+    }
+
+    let reports: Vec<BacktestReport> = windows
+        .par_iter()
+        .map(|w| {
+            let oos_lf = df.clone().lazy().filter(
+                col(ts_col)
+                    .gt_eq(lit(w.oos_start))
+                    .and(col(ts_col).lt_eq(lit(w.oos_end))),
+            );
+            BacktestEngine::new(base_config.clone()).backtest_with_report(oos_lf)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let n = windows.len();
+    let mut fold_ids = Vec::with_capacity(n);
+    let mut oos_start = Vec::with_capacity(n);
+    let mut oos_end = Vec::with_capacity(n);
+    let mut train_lens = Vec::with_capacity(n);
+    let mut test_lens = Vec::with_capacity(n);
     let mut metric_cols: HashMap<&'static str, Vec<f64>> = PerformanceMetrics::column_names()
         .iter()
-        .map(|&n| (n, Vec::new()))
+        .map(|&name| (name, Vec::with_capacity(n)))
         .collect();
 
-    let mut start = 0usize;
-    while start + wf.train_bars + wf.test_bars <= timestamps.len() {
-        let test_start_idx = start + wf.train_bars;
-        let test_end_idx = test_start_idx + wf.test_bars;
-        let ts_min = timestamps[test_start_idx];
-        let ts_max = timestamps[test_end_idx - 1];
-
-        let oos_lf = df.clone().lazy().filter(
-            col(ts_col)
-                .gt_eq(lit(ts_min))
-                .and(col(ts_col).lt_eq(lit(ts_max))),
-        );
-
-        let report = BacktestEngine::new(base_config.clone()).backtest_with_report(oos_lf)?;
-
-        fold_ids.push(fold_id as f64);
-        oos_start.push(ts_min as f64);
-        oos_end.push(ts_max as f64);
+    for (w, report) in windows.iter().zip(reports.iter()) {
+        fold_ids.push(w.fold_id as f64);
+        oos_start.push(w.oos_start as f64);
+        oos_end.push(w.oos_end as f64);
         train_lens.push(wf.train_bars as f64);
         test_lens.push(wf.test_bars as f64);
         for (name, value) in report.metrics.row_iter() {
@@ -97,26 +134,14 @@ pub fn run_walk_forward(
                 })?
                 .push(value);
         }
-
-        fold_id += 1;
-        start += step;
     }
 
-    if fold_ids.is_empty() {
-        return Err(BacktestError::InvalidInput(format!(
-            "insufficient bars for walk-forward: need >= {} unique timestamps, got {}",
-            wf.train_bars + wf.test_bars,
-            timestamps.len()
-        )));
-    }
-
-    let mut columns = vec![
-        Column::new("fold_id".into(), fold_ids),
-        Column::new("oos_start_ts".into(), oos_start),
-        Column::new("oos_end_ts".into(), oos_end),
-        Column::new("train_bars".into(), train_lens),
-        Column::new("test_bars".into(), test_lens),
-    ];
+    let mut columns = Vec::with_capacity(5 + PerformanceMetrics::column_names().len());
+    columns.push(Column::new("fold_id".into(), fold_ids));
+    columns.push(Column::new("oos_start_ts".into(), oos_start));
+    columns.push(Column::new("oos_end_ts".into(), oos_end));
+    columns.push(Column::new("train_bars".into(), train_lens));
+    columns.push(Column::new("test_bars".into(), test_lens));
     for name in PerformanceMetrics::column_names() {
         columns.push(Column::new(
             PlSmallStr::from_str(name),
@@ -320,84 +345,133 @@ pub fn run_walk_forward_optimize_with(
 
     let ts_col = &base_config.timestamp_col;
     let timestamps = unique_sorted_timestamps(&df, ts_col)?;
-    let step = wf.step();
+    let windows = build_fold_windows(&timestamps, wf);
+    if windows.is_empty() {
+        return Err(BacktestError::InvalidInput(
+            "insufficient bars for wfo".into(),
+        ));
+    }
+
     let param_keys = crate::sweep::sorted_param_keys(variants);
+    let tpe_points = match optimizer {
+        InFoldOptimizer::Grid => None,
+        InFoldOptimizer::Tpe(_) => Some(normalized_param_points(variants, &param_keys)),
+    };
 
-    let mut fold_ids = Vec::new();
-    let mut oos_starts = Vec::new();
-    let mut oos_ends = Vec::new();
-    let mut train_metrics = Vec::new();
-    let mut oos_metrics = Vec::new();
-    let mut overfit_flags = Vec::new();
-    let mut best_params: HashMap<String, Vec<f64>> =
-        param_keys.iter().map(|k| (k.clone(), Vec::new())).collect();
+    struct WfoFoldResult {
+        best_idx: usize,
+        best_val: f64,
+        oos_val: f64,
+        report: BacktestReport,
+    }
 
+    let fold_results: Vec<WfoFoldResult> = windows
+        .par_iter()
+        .map(|w| {
+            // 1. Train Sweep (in-fold optimization: grid = exhaustive, tpe = adaptive subset)
+            let train_lf = df.clone().lazy().filter(
+                col(ts_col)
+                    .gt_eq(lit(w.train_start))
+                    .and(col(ts_col).lt_eq(lit(w.train_end))),
+            );
+
+            let (best_idx, best_val) = match (optimizer, tpe_points.as_deref()) {
+                (InFoldOptimizer::Grid, _) => {
+                    let sweep_df =
+                        crate::sweep::run_param_sweep(train_lf.clone(), variants, base_config)?;
+
+                    let obj_col = sweep_df.column(objective_metric).map_err(|e| {
+                        BacktestError::InvalidInput(format!("objective_metric not found: {e}"))
+                    })?;
+                    let obj_series = obj_col
+                        .f64()
+                        .map_err(|e| BacktestError::InvalidInput(e.to_string()))?;
+
+                    select_best_objective(obj_series.into_iter())
+                }
+                (InFoldOptimizer::Tpe(tpe_config), Some(points)) => {
+                    let mut eval_err: Option<BacktestError> = None;
+                    let (idx, val, _history) =
+                        crate::tpe_select_from_pool(points, tpe_config, |i| {
+                            if eval_err.is_some() {
+                                return f64::NEG_INFINITY;
+                            }
+                            let mut cfg = base_config.clone();
+                            cfg.signal_col = variants[i].signal_col.clone();
+                            match BacktestEngine::new(cfg).backtest_with_report(train_lf.clone()) {
+                                Ok(report) => report
+                                    .metrics
+                                    .row_iter()
+                                    .find(|(n, _)| *n == objective_metric)
+                                    .map(|(_, v)| v)
+                                    .unwrap_or(f64::NEG_INFINITY),
+                                Err(e) => {
+                                    eval_err = Some(e);
+                                    f64::NEG_INFINITY
+                                }
+                            }
+                        });
+                    if let Some(e) = eval_err {
+                        return Err(e);
+                    }
+                    (idx, val)
+                }
+                (InFoldOptimizer::Tpe(_), None) => {
+                    return Err(internal_invariant(
+                        "tpe_points missing when InFoldOptimizer::Tpe selected",
+                    ));
+                }
+            };
+
+            // 2. OOS Backtest
+            let oos_lf = df.clone().lazy().filter(
+                col(ts_col)
+                    .gt_eq(lit(w.oos_start))
+                    .and(col(ts_col).lt_eq(lit(w.oos_end))),
+            );
+
+            let mut oos_config = base_config.clone();
+            oos_config.signal_col = variants[best_idx].signal_col.clone();
+            let report = BacktestEngine::new(oos_config).backtest_with_report(oos_lf)?;
+
+            let oos_val = report
+                .metrics
+                .row_iter()
+                .find(|(n, _)| *n == objective_metric)
+                .map(|(_, v)| v)
+                .ok_or_else(|| {
+                    BacktestError::InvalidInput(format!(
+                        "objective_metric '{objective_metric}' not found in OOS metrics"
+                    ))
+                })?;
+
+            Ok(WfoFoldResult {
+                best_idx,
+                best_val,
+                oos_val,
+                report,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let n = windows.len();
+    let mut fold_ids = Vec::with_capacity(n);
+    let mut oos_starts = Vec::with_capacity(n);
+    let mut oos_ends = Vec::with_capacity(n);
+    let mut train_metrics = Vec::with_capacity(n);
+    let mut oos_metrics = Vec::with_capacity(n);
+    let mut overfit_flags = Vec::with_capacity(n);
+    let mut best_params: HashMap<String, Vec<f64>> = param_keys
+        .iter()
+        .map(|k| (k.clone(), Vec::with_capacity(n)))
+        .collect();
     let mut metric_cols: HashMap<&'static str, Vec<f64>> = PerformanceMetrics::column_names()
         .iter()
-        .map(|&n| (n, Vec::new()))
+        .map(|&name| (name, Vec::with_capacity(n)))
         .collect();
 
-    let mut start = 0usize;
-    let mut fold_id = 0usize;
-    while start + wf.train_bars + wf.test_bars <= timestamps.len() {
-        let test_start_idx = start + wf.train_bars;
-        let test_end_idx = test_start_idx + wf.test_bars;
-        let ts_train_start = timestamps[start];
-        let ts_train_end = timestamps[test_start_idx - 1];
-        let ts_oos_start = timestamps[test_start_idx];
-        let ts_oos_end = timestamps[test_end_idx - 1];
-
-        // 1. Train Sweep (in-fold optimization: grid = exhaustive, tpe = adaptive subset)
-        let train_lf = df.clone().lazy().filter(
-            col(ts_col)
-                .gt_eq(lit(ts_train_start))
-                .and(col(ts_col).lt_eq(lit(ts_train_end))),
-        );
-
-        let (best_idx, best_val) = match optimizer {
-            InFoldOptimizer::Grid => {
-                let sweep_df =
-                    crate::sweep::run_param_sweep(train_lf.clone(), variants, base_config)?;
-
-                let obj_col = sweep_df.column(objective_metric).map_err(|e| {
-                    BacktestError::InvalidInput(format!("objective_metric not found: {e}"))
-                })?;
-                let obj_series = obj_col
-                    .f64()
-                    .map_err(|e| BacktestError::InvalidInput(e.to_string()))?;
-
-                select_best_objective(obj_series.into_iter())
-            }
-            InFoldOptimizer::Tpe(tpe_config) => {
-                let points = normalized_param_points(variants, &param_keys);
-                let mut eval_err: Option<BacktestError> = None;
-                let (idx, val, _history) = crate::tpe_select_from_pool(&points, tpe_config, |i| {
-                    if eval_err.is_some() {
-                        return f64::NEG_INFINITY;
-                    }
-                    let mut cfg = base_config.clone();
-                    cfg.signal_col = variants[i].signal_col.clone();
-                    match BacktestEngine::new(cfg).backtest_with_report(train_lf.clone()) {
-                        Ok(report) => report
-                            .metrics
-                            .row_iter()
-                            .find(|(n, _)| *n == objective_metric)
-                            .map(|(_, v)| v)
-                            .unwrap_or(f64::NEG_INFINITY),
-                        Err(e) => {
-                            eval_err = Some(e);
-                            f64::NEG_INFINITY
-                        }
-                    }
-                });
-                if let Some(e) = eval_err {
-                    return Err(e);
-                }
-                (idx, val)
-            }
-        };
-
-        let winning_variant = &variants[best_idx];
+    for (w, res) in windows.iter().zip(fold_results.iter()) {
+        let winning_variant = &variants[res.best_idx];
         for k in &param_keys {
             best_params
                 .get_mut(k)
@@ -408,33 +482,11 @@ pub fn run_walk_forward_optimize_with(
                 })?
                 .push(winning_variant.params[k]);
         }
-        train_metrics.push(best_val);
+        train_metrics.push(res.best_val);
+        oos_metrics.push(res.oos_val);
+        overfit_flags.push(res.best_val - res.oos_val > wf.overfit_threshold);
 
-        // 2. OOS Backtest
-        let oos_lf = df.clone().lazy().filter(
-            col(ts_col)
-                .gt_eq(lit(ts_oos_start))
-                .and(col(ts_col).lt_eq(lit(ts_oos_end))),
-        );
-
-        let mut oos_config = base_config.clone();
-        oos_config.signal_col = winning_variant.signal_col.clone();
-        let report = BacktestEngine::new(oos_config).backtest_with_report(oos_lf)?;
-
-        let oos_val = report
-            .metrics
-            .row_iter()
-            .find(|(n, _)| *n == objective_metric)
-            .map(|(_, v)| v)
-            .ok_or_else(|| {
-                BacktestError::InvalidInput(format!(
-                    "objective_metric '{objective_metric}' not found in OOS metrics"
-                ))
-            })?;
-        oos_metrics.push(oos_val);
-        overfit_flags.push(best_val - oos_val > wf.overfit_threshold);
-
-        for (name, value) in report.metrics.row_iter() {
+        for (name, value) in res.report.metrics.row_iter() {
             metric_cols
                 .get_mut(name)
                 .ok_or_else(|| {
@@ -445,18 +497,9 @@ pub fn run_walk_forward_optimize_with(
                 .push(value);
         }
 
-        fold_ids.push(fold_id as f64);
-        oos_starts.push(ts_oos_start as f64);
-        oos_ends.push(ts_oos_end as f64);
-
-        fold_id += 1;
-        start += step;
-    }
-
-    if fold_ids.is_empty() {
-        return Err(BacktestError::InvalidInput(
-            "insufficient bars for wfo".into(),
-        ));
+        fold_ids.push(w.fold_id as f64);
+        oos_starts.push(w.oos_start as f64);
+        oos_ends.push(w.oos_end as f64);
     }
 
     let mut columns = vec![

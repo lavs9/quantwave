@@ -31,11 +31,13 @@ thiserror = { workspace = true }
 serde = { workspace = true }
 chrono = { workspace = true }
 rand = { workspace = true }
+rayon = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
 approx = { workspace = true }
 rand = { workspace = true }
+rayon = { workspace = true }
 serde_json = { workspace = true }
 criterion = { workspace = true }
 

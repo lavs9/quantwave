@@ -7,6 +7,7 @@ use crate::{BacktestError, BacktestResult};
 use rand::SeedableRng;
 use rand::prelude::*;
 use rand::rngs::StdRng;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// Bootstrap simulation settings.
@@ -64,6 +65,16 @@ pub struct MonteCarloPathSummary {
     pub probability_of_loss: f64,
 }
 
+/// Derive a deterministic, independent per-simulation seed via SplitMix64
+/// mixing so results are identical across any Rayon thread-pool size.
+#[inline]
+fn simulation_seed(base_seed: u64, sim_idx: usize) -> u64 {
+    let mut z = base_seed.wrapping_add((sim_idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
 /// Bootstrap closed-trade PnLs with replacement; return terminal equity stats.
 pub fn monte_carlo_trade_bootstrap(
     result: &BacktestResult,
@@ -89,20 +100,21 @@ pub fn monte_carlo_trade_bootstrap(
         });
     }
 
-    let mut rng = StdRng::seed_from_u64(config.seed);
     let n_trades = pnls.len();
-    let mut finals = Vec::with_capacity(config.n_simulations);
+    let mut finals: Vec<f64> = (0..config.n_simulations)
+        .into_par_iter()
+        .map(|sim_idx| {
+            let mut rng = StdRng::seed_from_u64(simulation_seed(config.seed, sim_idx));
+            let mut equity = initial_cash;
+            for _ in 0..n_trades {
+                let idx = rng.random_range(0..n_trades);
+                equity += pnls[idx];
+            }
+            equity
+        })
+        .collect();
 
-    for _ in 0..config.n_simulations {
-        let mut equity = initial_cash;
-        for _ in 0..n_trades {
-            let idx = rng.random_range(0..n_trades);
-            equity += pnls[idx];
-        }
-        finals.push(equity);
-    }
-
-    finals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    finals.par_sort_unstable_by(f64::total_cmp);
     let n = finals.len();
     let mean = finals.iter().sum::<f64>() / n as f64;
     let p5 = percentile(&finals, 0.05);
@@ -145,20 +157,21 @@ pub fn monte_carlo_return_paths(
         });
     }
 
-    let mut rng = StdRng::seed_from_u64(config.seed);
-    let mut finals = Vec::with_capacity(config.n_simulations);
+    let mut finals: Vec<f64> = (0..config.n_simulations)
+        .into_par_iter()
+        .map(|sim_idx| {
+            let mut rng = StdRng::seed_from_u64(simulation_seed(config.seed, sim_idx));
+            let mut equity = initial_cash;
+            for _ in 0..config.n_bars_forward {
+                let idx = rng.random_range(0..returns.len());
+                // simple fractional returns: E_t = E_{t-1} * (1 + r)
+                equity *= 1.0 + returns[idx];
+            }
+            equity
+        })
+        .collect();
 
-    for _ in 0..config.n_simulations {
-        let mut equity = initial_cash;
-        for _ in 0..config.n_bars_forward {
-            let idx = rng.random_range(0..returns.len());
-            // simple fractional returns: E_t = E_{t-1} * (1 + r)
-            equity *= 1.0 + returns[idx];
-        }
-        finals.push(equity);
-    }
-
-    finals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    finals.par_sort_unstable_by(f64::total_cmp);
     let n = finals.len();
 
     let p5 = percentile(&finals, 0.05);
@@ -167,15 +180,18 @@ pub fn monte_carlo_return_paths(
     let prob_loss = finals.iter().filter(|&&e| e < initial_cash).count() as f64 / n as f64;
 
     let mut pnls: Vec<f64> = finals.iter().map(|&e| e - initial_cash).collect();
-    pnls.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    pnls.par_sort_unstable_by(f64::total_cmp);
 
     let var_95 = percentile(&pnls, 0.05);
 
-    let tail: Vec<f64> = pnls.into_iter().filter(|&pnl| pnl <= var_95).collect();
-    let cvar_95 = if tail.is_empty() {
+    let (tail_sum, tail_len) = pnls
+        .iter()
+        .filter(|&&pnl| pnl <= var_95)
+        .fold((0.0_f64, 0usize), |(s, c), &pnl| (s + pnl, c + 1));
+    let cvar_95 = if tail_len == 0 {
         var_95
     } else {
-        tail.iter().sum::<f64>() / tail.len() as f64
+        tail_sum / tail_len as f64
     };
 
     Ok(MonteCarloPathSummary {
