@@ -1,4 +1,5 @@
 #![allow(clippy::unused_unit)]
+pub mod drivers;
 pub mod hilbert;
 pub mod momentum;
 pub mod options_india;
@@ -27,27 +28,11 @@ struct SmaKwargs {
 
 #[polars_expr(output_type=Float64)]
 fn sma(inputs: &[Series], kwargs: SmaKwargs) -> PolarsResult<Series> {
-    let s = &inputs[0];
-    let s_f64 = s.f64()?;
     let warmup_policy = match kwargs.warmup.as_deref() {
         Some("nan") | Some("NAN") => quantwave_core::indicators::smoothing::WarmupPolicy::Nan,
         _ => quantwave_core::indicators::smoothing::WarmupPolicy::Partial,
     };
-
-    let mut indicator = SMA::with_warmup(kwargs.period, warmup_policy);
-
-    let out: Float64Chunked = s_f64
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) => Some(indicator.next(v)),
-            None => {
-                indicator.next(f64::NAN);
-                None
-            }
-        })
-        .collect();
-
-    Ok(out.into_series())
+    drivers::eval_1in_1out_pass_nan(&inputs[0], SMA::with_warmup(kwargs.period, warmup_policy))
 }
 
 #[derive(Deserialize)]
@@ -58,27 +43,11 @@ struct EmaKwargs {
 
 #[polars_expr(output_type=Float64)]
 fn ema(inputs: &[Series], kwargs: EmaKwargs) -> PolarsResult<Series> {
-    let s = &inputs[0];
-    let s_f64 = s.f64()?;
     let warmup_policy = match kwargs.warmup.as_deref() {
         Some("nan") | Some("NAN") => quantwave_core::indicators::smoothing::WarmupPolicy::Nan,
         _ => quantwave_core::indicators::smoothing::WarmupPolicy::Partial,
     };
-
-    let mut indicator = EMA::with_warmup(kwargs.period, warmup_policy);
-
-    let out: Float64Chunked = s_f64
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) => Some(indicator.next(v)),
-            None => {
-                indicator.next(f64::NAN);
-                None
-            }
-        })
-        .collect();
-
-    Ok(out.into_series())
+    drivers::eval_1in_1out_pass_nan(&inputs[0], EMA::with_warmup(kwargs.period, warmup_policy))
 }
 
 #[derive(Deserialize)]
@@ -88,21 +57,7 @@ struct RsiKwargs {
 
 #[polars_expr(output_type=Float64)]
 fn rsi(inputs: &[Series], kwargs: RsiKwargs) -> PolarsResult<Series> {
-    let s = &inputs[0];
-    let s_f64 = s.f64()?;
-
-    let mut indicator = RSI::new(kwargs.timeperiod);
-
-    let out: Float64Chunked = s_f64
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) if !v.is_nan() => Some(indicator.next(v)),
-            Some(_) => Some(f64::NAN),
-            None => None,
-        })
-        .collect();
-
-    Ok(out.into_series())
+    drivers::eval_1in_1out_skip_nan(&inputs[0], RSI::new(kwargs.timeperiod))
 }
 
 #[derive(Deserialize)]

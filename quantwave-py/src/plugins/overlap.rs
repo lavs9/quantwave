@@ -15,72 +15,22 @@ struct SinglePeriodKwargs {
 
 #[polars_expr(output_type=Float64)]
 fn trima(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
-    let s = inputs[0].f64()?;
-    let mut indicator = TRIMA::new(kwargs.timeperiod);
-
-    let out: Float64Chunked = s
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) if !v.is_nan() => Some(indicator.next(v)),
-            Some(_) => Some(f64::NAN),
-            None => None,
-        })
-        .collect();
-
-    Ok(out.into_series())
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], TRIMA::new(kwargs.timeperiod))
 }
 
 #[polars_expr(output_type=Float64)]
 fn midpoint(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
-    let s = inputs[0].f64()?;
-    let mut indicator = MIDPOINT::new(kwargs.timeperiod);
-
-    let out: Float64Chunked = s
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) if !v.is_nan() => Some(indicator.next(v)),
-            Some(_) => Some(f64::NAN),
-            None => None,
-        })
-        .collect();
-
-    Ok(out.into_series())
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], MIDPOINT::new(kwargs.timeperiod))
 }
 
 #[polars_expr(output_type=Float64)]
 fn midprice(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
-    let high = inputs[0].f64()?;
-    let low = inputs[1].f64()?;
-    let mut indicator = MIDPRICE::new(kwargs.timeperiod);
-
-    let out: Float64Chunked = high
-        .into_iter()
-        .zip(low.into_iter())
-        .map(|(h, l)| match (h, l) {
-            (Some(hv), Some(lv)) if !hv.is_nan() && !lv.is_nan() => Some(indicator.next((hv, lv))),
-            (Some(_), Some(_)) => Some(f64::NAN),
-            _ => None,
-        })
-        .collect();
-
-    Ok(out.into_series())
+    super::drivers::eval_2in_1out_skip_nan(&inputs[0], &inputs[1], MIDPRICE::new(kwargs.timeperiod))
 }
 
 #[polars_expr(output_type=Float64)]
 fn kama(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
-    let s = inputs[0].f64()?;
-    let mut indicator = KAMA::new(kwargs.timeperiod);
-
-    let out: Float64Chunked = s
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) if !v.is_nan() => Some(indicator.next(v)),
-            Some(_) => Some(f64::NAN),
-            None => None,
-        })
-        .collect();
-
-    Ok(out.into_series())
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], KAMA::new(kwargs.timeperiod))
 }
 
 #[derive(Deserialize)]
@@ -91,36 +41,12 @@ struct T3Kwargs {
 
 #[polars_expr(output_type=Float64)]
 fn t3(inputs: &[Series], kwargs: T3Kwargs) -> PolarsResult<Series> {
-    let s = inputs[0].f64()?;
-    let mut indicator = T3::new(kwargs.timeperiod, kwargs.vfactor);
-
-    let out: Float64Chunked = s
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) if !v.is_nan() => Some(indicator.next(v)),
-            Some(_) => Some(f64::NAN),
-            None => None,
-        })
-        .collect();
-
-    Ok(out.into_series())
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], T3::new(kwargs.timeperiod, kwargs.vfactor))
 }
 
 #[polars_expr(output_type=Float64)]
 fn dema(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
-    let s = inputs[0].f64()?;
-    let mut indicator = DEMA::new(kwargs.timeperiod);
-
-    let out: Float64Chunked = s
-        .into_iter()
-        .map(|opt_v| match opt_v {
-            Some(v) if !v.is_nan() => Some(indicator.next(v)),
-            Some(_) => Some(f64::NAN),
-            None => None,
-        })
-        .collect();
-
-    Ok(out.into_series())
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], DEMA::new(kwargs.timeperiod))
 }
 
 #[derive(Deserialize)]

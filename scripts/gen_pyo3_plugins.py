@@ -37,8 +37,6 @@ rust_code = """use polars::prelude::*;
 use pyo3_polars::derive::polars_expr;
 use serde::Deserialize;
 
-use quantwave_core::traits::Next;
-
 #[derive(Deserialize)]
 pub struct SinglePeriodKwargs {
     pub timeperiod: usize,
@@ -59,14 +57,7 @@ for m in patterns.get("math_transform_1_in_1_out", []):
     rust_code += f"""
 #[polars_expr(output_type=Float64)]
 fn {m}(inputs: &[Series]) -> PolarsResult<Series> {{
-    let s = inputs[0].f64()?;
-    let mut indicator = quantwave_core::{struct_name}::new();
-    let out: Float64Chunked = s.into_iter().map(|opt_v| match opt_v {{
-        Some(v) if !v.is_nan() => Some(indicator.next(v)),
-        Some(_) => Some(f64::NAN),
-        None => None,
-    }}).collect();
-    Ok(out.into_series())
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], quantwave_core::{struct_name}::new())
 }}
 """
 
@@ -75,14 +66,7 @@ for m in patterns.get("math_operator_1_in_1_out_period", []):
     rust_code += f"""
 #[polars_expr(output_type=Float64)]
 fn {m}(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {{
-    let s = inputs[0].f64()?;
-    let mut indicator = quantwave_core::{struct_name}::new(kwargs.timeperiod);
-    let out: Float64Chunked = s.into_iter().map(|opt_v| match opt_v {{
-        Some(v) if !v.is_nan() => Some(indicator.next(v)),
-        Some(_) => Some(f64::NAN),
-        None => None,
-    }}).collect();
-    Ok(out.into_series())
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], quantwave_core::{struct_name}::new(kwargs.timeperiod))
 }}
 """
 
@@ -91,15 +75,7 @@ for m in patterns.get("math_operator_2_in_1_out", []):
     rust_code += f"""
 #[polars_expr(output_type=Float64)]
 fn {m}(inputs: &[Series]) -> PolarsResult<Series> {{
-    let in1 = inputs[0].f64()?;
-    let in2 = inputs[1].f64()?;
-    let mut indicator = quantwave_core::{struct_name}::new();
-    let out: Float64Chunked = in1.into_iter().zip(in2.into_iter()).map(|(v1, v2)| match (v1, v2) {{
-        (Some(a), Some(b)) if !a.is_nan() && !b.is_nan() => Some(indicator.next((a, b))),
-        (Some(_), Some(_)) => Some(f64::NAN),
-        _ => None,
-    }}).collect();
-    Ok(out.into_series())
+    super::drivers::eval_2in_1out_skip_nan(&inputs[0], &inputs[1], quantwave_core::{struct_name}::new())
 }}
 """
 
@@ -108,15 +84,7 @@ for m in patterns.get("math_operator_2_in_1_out_period", []):
     rust_code += f"""
 #[polars_expr(output_type=Float64)]
 fn {m}(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {{
-    let in1 = inputs[0].f64()?;
-    let in2 = inputs[1].f64()?;
-    let mut indicator = quantwave_core::{struct_name}::new(kwargs.timeperiod);
-    let out: Float64Chunked = in1.into_iter().zip(in2.into_iter()).map(|(v1, v2)| match (v1, v2) {{
-        (Some(a), Some(b)) if !a.is_nan() && !b.is_nan() => Some(indicator.next((a, b))),
-        (Some(_), Some(_)) => Some(f64::NAN),
-        _ => None,
-    }}).collect();
-    Ok(out.into_series())
+    super::drivers::eval_2in_1out_skip_nan(&inputs[0], &inputs[1], quantwave_core::{struct_name}::new(kwargs.timeperiod))
 }}
 """
 
@@ -125,16 +93,9 @@ for m in patterns.get("ta_3_in_1_out_default", []):
     rust_code += f"""
 #[polars_expr(output_type=Float64)]
 fn {m}(inputs: &[Series]) -> PolarsResult<Series> {{
-    let in1 = inputs[0].f64()?;
-    let in2 = inputs[1].f64()?;
-    let in3 = inputs[2].f64()?;
-    let mut indicator = quantwave_core::{struct_name}::new();
-    let out: Float64Chunked = in1.into_iter().zip(in2.into_iter()).zip(in3.into_iter()).map(|((v1, v2), v3)| match (v1, v2, v3) {{
-        (Some(a), Some(b), Some(c)) if !a.is_nan() && !b.is_nan() && !c.is_nan() => Some(indicator.next((a, b, c))),
-        (Some(_), Some(_), Some(_)) => Some(f64::NAN),
-        _ => None,
-    }}).collect();
-    Ok(out.into_series())
+    // Polars .ta receiver is `close` (inputs[0]), followed by `high` (inputs[1]) and `low` (inputs[2]);
+    // core indicators expect `(high, low, close)`.
+    super::drivers::eval_3in_1out_skip_nan(&inputs[1], &inputs[2], &inputs[0], quantwave_core::{struct_name}::new())
 }}
 """
 
@@ -143,16 +104,9 @@ for m in patterns.get("ta_3_in_1_out_period", []):
     rust_code += f"""
 #[polars_expr(output_type=Float64)]
 fn {m}(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {{
-    let in1 = inputs[0].f64()?;
-    let in2 = inputs[1].f64()?;
-    let in3 = inputs[2].f64()?;
-    let mut indicator = quantwave_core::{struct_name}::new(kwargs.timeperiod);
-    let out: Float64Chunked = in1.into_iter().zip(in2.into_iter()).zip(in3.into_iter()).map(|((v1, v2), v3)| match (v1, v2, v3) {{
-        (Some(a), Some(b), Some(c)) if !a.is_nan() && !b.is_nan() && !c.is_nan() => Some(indicator.next((a, b, c))),
-        (Some(_), Some(_), Some(_)) => Some(f64::NAN),
-        _ => None,
-    }}).collect();
-    Ok(out.into_series())
+    // Polars .ta receiver is `close` (inputs[0]), followed by `high` (inputs[1]) and `low` (inputs[2]);
+    // core indicators expect `(high, low, close)`.
+    super::drivers::eval_3in_1out_skip_nan(&inputs[1], &inputs[2], &inputs[0], quantwave_core::{struct_name}::new(kwargs.timeperiod))
 }}
 """
 
@@ -161,22 +115,7 @@ for m in patterns.get("ta_4_in_1_out_default", []):
     rust_code += f"""
 #[polars_expr(output_type=Float64)]
 fn {m}(inputs: &[Series]) -> PolarsResult<Series> {{
-    let open = inputs[0].f64()?;
-    let high = inputs[1].f64()?;
-    let low = inputs[2].f64()?;
-    let close = inputs[3].f64()?;
-    let mut indicator = quantwave_core::{struct_name}::new();
-    let out: Float64Chunked = open.into_iter()
-        .zip(high.into_iter())
-        .zip(low.into_iter())
-        .zip(close.into_iter())
-        .map(|(((o, h), l), c)| match (o, h, l, c) {{
-            (Some(o_), Some(h_), Some(l_), Some(c_)) if !o_.is_nan() && !h_.is_nan() && !l_.is_nan() && !c_.is_nan() => 
-                Some(indicator.next((o_, h_, l_, c_)) as f64),
-            (Some(_), Some(_), Some(_), Some(_)) => Some(f64::NAN),
-            _ => None,
-        }}).collect();
-    Ok(out.into_series())
+    super::drivers::eval_4in_1out_skip_nan(&inputs[0], &inputs[1], &inputs[2], &inputs[3], quantwave_core::{struct_name}::new())
 }}
 """
 

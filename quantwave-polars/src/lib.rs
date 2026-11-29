@@ -26,6 +26,7 @@ use quantwave_core::traits::Next;
 use quantwave_core::*;
 
 pub mod bt;
+mod drivers;
 pub mod features; // implements .ta.features.hurst / cyber_cycle / griffiths_dominant_cycle / regime_features (see features.rs)
 
 pub mod prelude {
@@ -177,13 +178,12 @@ impl<'a> QuantWaveNamespace<'a> {
             .map(
                 move |s| {
                     let ca = s.f64()?;
-                    let mut indicator = FracDiff::new(d, threshold);
-                    let mut values = Vec::with_capacity(s.len());
-                    for i in 0..s.len() {
-                        let val = ca.get(i).unwrap_or(f64::NAN);
-                        values.push(indicator.next(val));
-                    }
-                    Ok(Some(Column::from(Series::new("frac_diff".into(), values))))
+                    let out = drivers::map_1in_1out_nan_on_null(
+                        ca,
+                        "frac_diff",
+                        FracDiff::new(d, threshold),
+                    );
+                    Ok(Some(Column::from(out)))
                 },
                 GetOutput::from_type(DataType::Float64),
             )
@@ -1459,20 +1459,14 @@ impl<'a> QuantWaveNamespace<'a> {
                         let ca2 = s2.f64()?;
                         let ca3 = s3.f64()?;
 
-                        let mut indicator = I::from(period);
-                        let mut values = Vec::with_capacity(s.len());
-
-                        for i in 0..s.len() {
-                            let v1 = ca1.get(i).unwrap_or(f64::NAN);
-                            let v2 = ca2.get(i).unwrap_or(f64::NAN);
-                            let v3 = ca3.get(i).unwrap_or(f64::NAN);
-                            values.push(indicator.next((v1, v2, v3)));
-                        }
-
-                        Ok(Some(Column::from(Series::new(
-                            output_name_for_closure.clone().into(),
-                            values,
-                        ))))
+                        let out = drivers::map_3in_1out_nan_on_null(
+                            ca1,
+                            ca2,
+                            ca3,
+                            &output_name_for_closure,
+                            I::from(period),
+                        );
+                        Ok(Some(Column::from(out)))
                     },
                     GetOutput::from_type(DataType::Float64),
                 )
@@ -1508,20 +1502,14 @@ impl<'a> QuantWaveNamespace<'a> {
                         let ca2 = s2.f64()?;
                         let ca3 = s3.f64()?;
 
-                        let mut indicator = I::default();
-                        let mut values = Vec::with_capacity(s.len());
-
-                        for i in 0..s.len() {
-                            let v1 = ca1.get(i).unwrap_or(f64::NAN);
-                            let v2 = ca2.get(i).unwrap_or(f64::NAN);
-                            let v3 = ca3.get(i).unwrap_or(f64::NAN);
-                            values.push(indicator.next((v1, v2, v3)));
-                        }
-
-                        Ok(Some(Column::from(Series::new(
-                            output_name_for_closure.clone().into(),
-                            values,
-                        ))))
+                        let out = drivers::map_3in_1out_nan_on_null(
+                            ca1,
+                            ca2,
+                            ca3,
+                            &output_name_for_closure,
+                            I::default(),
+                        );
+                        Ok(Some(Column::from(out)))
                     },
                     GetOutput::from_type(DataType::Float64),
                 )
@@ -1565,21 +1553,15 @@ impl<'a> QuantWaveNamespace<'a> {
                 let ca3 = s3.f64()?;
                 let ca4 = s4.f64()?;
 
-                let mut indicator = I::default();
-                let mut values = Vec::with_capacity(s.len());
-
-                for i in 0..s.len() {
-                    let v1 = ca1.get(i).unwrap_or(f64::NAN);
-                    let v2 = ca2.get(i).unwrap_or(f64::NAN);
-                    let v3 = ca3.get(i).unwrap_or(f64::NAN);
-                    let v4 = ca4.get(i).unwrap_or(f64::NAN);
-                    values.push(indicator.next((v1, v2, v3, v4)));
-                }
-
-                Ok(Some(Column::from(Series::new(
-                    output_name_for_closure.clone().into(),
-                    values,
-                ))))
+                let out = drivers::map_4in_1out_nan_on_null(
+                    ca1,
+                    ca2,
+                    ca3,
+                    ca4,
+                    &output_name_for_closure,
+                    I::default(),
+                );
+                Ok(Some(Column::from(out)))
             },
             GetOutput::from_type(DataType::Float64),
         )
@@ -1597,18 +1579,12 @@ impl<'a> QuantWaveNamespace<'a> {
             .map(
                 move |s| {
                     let ca = s.f64()?;
-                    let mut indicator = I::default();
-                    let mut values = Vec::with_capacity(s.len());
-
-                    for i in 0..s.len() {
-                        let val = ca.get(i).unwrap_or(f64::NAN);
-                        values.push(indicator.next(val));
-                    }
-
-                    Ok(Some(Column::from(Series::new(
-                        output_name_for_closure.clone().into(),
-                        values,
-                    ))))
+                    let out = drivers::map_1in_1out_nan_on_null(
+                        ca,
+                        &output_name_for_closure,
+                        I::default(),
+                    );
+                    Ok(Some(Column::from(out)))
                 },
                 GetOutput::from_type(DataType::Float64),
             )
@@ -1635,19 +1611,13 @@ impl<'a> QuantWaveNamespace<'a> {
                         let ca1 = s1.f64()?;
                         let ca2 = s2.f64()?;
 
-                        let mut indicator = I::default();
-                        let mut values = Vec::with_capacity(s.len());
-
-                        for i in 0..s.len() {
-                            let v1 = ca1.get(i).unwrap_or(f64::NAN);
-                            let v2 = ca2.get(i).unwrap_or(f64::NAN);
-                            values.push(indicator.next((v1, v2)));
-                        }
-
-                        Ok(Some(Column::from(Series::new(
-                            output_name_for_closure.clone().into(),
-                            values,
-                        ))))
+                        let out = drivers::map_2in_1out_nan_on_null(
+                            ca1,
+                            ca2,
+                            &output_name_for_closure,
+                            I::default(),
+                        );
+                        Ok(Some(Column::from(out)))
                     },
                     GetOutput::from_type(DataType::Float64),
                 )
@@ -1671,18 +1641,12 @@ impl<'a> QuantWaveNamespace<'a> {
             .map(
                 move |s| {
                     let ca = s.f64()?;
-                    let mut indicator = I::from(period);
-                    let mut values = Vec::with_capacity(s.len());
-
-                    for i in 0..s.len() {
-                        let val = ca.get(i).unwrap_or(f64::NAN);
-                        values.push(indicator.next(val));
-                    }
-
-                    Ok(Some(Column::from(Series::new(
-                        output_name_for_closure.clone().into(),
-                        values,
-                    ))))
+                    let out = drivers::map_1in_1out_nan_on_null(
+                        ca,
+                        &output_name_for_closure,
+                        I::from(period),
+                    );
+                    Ok(Some(Column::from(out)))
                 },
                 GetOutput::from_type(DataType::Float64),
             )
@@ -1716,19 +1680,13 @@ impl<'a> QuantWaveNamespace<'a> {
                         let ca1 = s1.f64()?;
                         let ca2 = s2.f64()?;
 
-                        let mut indicator = I::from(period);
-                        let mut values = Vec::with_capacity(s.len());
-
-                        for i in 0..s.len() {
-                            let v1 = ca1.get(i).unwrap_or(f64::NAN);
-                            let v2 = ca2.get(i).unwrap_or(f64::NAN);
-                            values.push(indicator.next((v1, v2)));
-                        }
-
-                        Ok(Some(Column::from(Series::new(
-                            output_name_for_closure.clone().into(),
-                            values,
-                        ))))
+                        let out = drivers::map_2in_1out_nan_on_null(
+                            ca1,
+                            ca2,
+                            &output_name_for_closure,
+                            I::from(period),
+                        );
+                        Ok(Some(Column::from(out)))
                     },
                     GetOutput::from_type(DataType::Float64),
                 )
