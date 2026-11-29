@@ -25,6 +25,10 @@ if _ml_available:
     DifferentiableEma = _ml.DifferentiableEma
     DifferentiableRsi = _ml.DifferentiableRsi
     DifferentiableMacd = _ml.DifferentiableMacd
+    DifferentiableAtr = _ml.DifferentiableAtr
+    DifferentiableBollinger = _ml.DifferentiableBollinger
+    DifferentiableKalman = _ml.DifferentiableKalman
+    OnlineRidge = _ml.OnlineRidge
     extract_symbolic_formula = _ml.py_extract_symbolic_formula
     extract_feature_importance = _ml.py_extract_feature_importance
 else:
@@ -41,6 +45,10 @@ else:
     DifferentiableEma = _Dummy  # type: ignore
     DifferentiableRsi = _Dummy  # type: ignore
     DifferentiableMacd = _Dummy  # type: ignore
+    DifferentiableAtr = _Dummy  # type: ignore
+    DifferentiableBollinger = _Dummy  # type: ignore
+    DifferentiableKalman = _Dummy  # type: ignore
+    OnlineRidge = _Dummy  # type: ignore
 
     def extract_symbolic_formula(*args: Any, **kwargs: Any) -> str:
         raise RuntimeError("quantwave._ml compiled extension is not available.")
@@ -54,6 +62,10 @@ __all__ = [
     "DifferentiableEma",
     "DifferentiableRsi",
     "DifferentiableMacd",
+    "DifferentiableAtr",
+    "DifferentiableBollinger",
+    "DifferentiableKalman",
+    "OnlineRidge",
     "extract_symbolic_formula",
     "extract_feature_importance",
 ]

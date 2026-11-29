@@ -165,6 +165,92 @@ impl BSplineBasis {
         out[..num_basis].copy_from_slice(&table[..num_basis]);
     }
 
+    /// Evaluates all basis functions and their first derivatives $\frac{dB_g}{dx}$ at `x`
+    /// without heap allocation for up to 64 basis intervals.
+    ///
+    /// Returns `0.0` derivatives when `x` is clamped outside `[x_min, x_max]`.
+    pub fn eval_with_deriv_into(&self, x: f64, values: &mut [f64], derivs: &mut [f64]) {
+        let num_basis = self.num_basis();
+        assert!(
+            values.len() >= num_basis && derivs.len() >= num_basis,
+            "output buffers too small: expected {num_basis}"
+        );
+
+        let in_bounds = x >= self.x_min && x <= self.x_max;
+        let clamped_x = x.clamp(self.x_min, self.x_max);
+        let total_deg0 = num_basis + self.degree;
+
+        let mut stack_table = [0.0; 64];
+        let mut heap_table = if total_deg0 > 64 {
+            vec![0.0; total_deg0]
+        } else {
+            Vec::new()
+        };
+        let table: &mut [f64] = if total_deg0 <= 64 {
+            &mut stack_table[..total_deg0]
+        } else {
+            &mut heap_table[..total_deg0]
+        };
+
+        for i in 0..total_deg0 {
+            let t_i = self.knots[i];
+            let t_next = self.knots[i + 1];
+            let in_interval = if i == total_deg0 - 1 {
+                clamped_x >= t_i && clamped_x <= t_next
+            } else {
+                clamped_x >= t_i && clamped_x < t_next
+            };
+            table[i] = if in_interval { 1.0 } else { 0.0 };
+        }
+
+        if self.degree == 0 {
+            values[..num_basis].copy_from_slice(&table[..num_basis]);
+            derivs[..num_basis].fill(0.0);
+            return;
+        }
+
+        for p in 1..=self.degree {
+            let is_final = p == self.degree;
+            let p_f = p as f64;
+            for i in 0..(total_deg0 - p) {
+                let denom1 = self.knots[i + p] - self.knots[i];
+                let denom2 = self.knots[i + p + 1] - self.knots[i + 1];
+
+                if is_final && i < num_basis {
+                    if in_bounds {
+                        let d1 = if denom1 > 0.0 {
+                            p_f * table[i] / denom1
+                        } else {
+                            0.0
+                        };
+                        let d2 = if denom2 > 0.0 {
+                            p_f * table[i + 1] / denom2
+                        } else {
+                            0.0
+                        };
+                        derivs[i] = d1 - d2;
+                    } else {
+                        derivs[i] = 0.0;
+                    }
+                }
+
+                let term1 = if denom1 > 0.0 {
+                    (clamped_x - self.knots[i]) / denom1 * table[i]
+                } else {
+                    0.0
+                };
+                let term2 = if denom2 > 0.0 {
+                    (self.knots[i + p + 1] - clamped_x) / denom2 * table[i + 1]
+                } else {
+                    0.0
+                };
+                table[i] = term1 + term2;
+            }
+        }
+
+        values[..num_basis].copy_from_slice(&table[..num_basis]);
+    }
+
     /// Evaluates all basis functions at `x`, allocating a `Vec<f64>`.
     #[must_use]
     pub fn eval(&self, x: f64) -> Vec<f64> {

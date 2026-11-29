@@ -10,15 +10,18 @@
 pub mod bspline;
 pub mod error;
 pub mod kan;
+pub mod online;
 pub mod tin;
 
 pub use bspline::BSplineBasis;
 pub use error::MlError;
 pub use kan::{
-    KanIndicator, KanLayer, KanNetwork, SymbolicTerm, extract_feature_importance,
-    extract_symbolic_formula,
+    KanIndicator, KanLayer, KanNetwork, KanTrainerConfig, KanTrainingHistory, SymbolicTerm,
+    extract_feature_importance, extract_symbolic_formula, partial_fit_kan_step, train_kan_network,
 };
+pub use online::OnlineRidge;
 pub use tin::{
-    DifferentiableEma, DifferentiableMacd, DifferentiableMacdOutput, DifferentiableRsi,
-    DifferentiableRsiOutput,
+    DifferentiableAtr, DifferentiableBollinger, DifferentiableBollingerOutput, DifferentiableEma,
+    DifferentiableKalman, DifferentiableKalmanOutput, DifferentiableMacd, DifferentiableMacdOutput,
+    DifferentiableRsi, DifferentiableRsiOutput,
 };

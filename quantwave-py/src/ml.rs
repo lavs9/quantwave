@@ -7,8 +7,9 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use quantwave_core::ml::{
-    DifferentiableEma, DifferentiableMacd, DifferentiableRsi, KanIndicator, KanLayer, KanNetwork,
-    MlError,
+    DifferentiableAtr, DifferentiableBollinger, DifferentiableEma, DifferentiableKalman,
+    DifferentiableMacd, DifferentiableRsi, KanIndicator, KanLayer, KanNetwork, KanTrainerConfig,
+    MlError, OnlineRidge, partial_fit_kan_step, train_kan_network,
 };
 use quantwave_core::traits::Next;
 
@@ -164,6 +165,48 @@ impl PyKanNetwork {
             result.push(dict);
         }
         Ok(result)
+    }
+
+    /// Trains the network in pure Rust using Adam + L1 sparsity regularization.
+    ///
+    /// Returns a dict with `losses`, `final_loss`, and `epochs_run`.
+    #[pyo3(signature = (inputs, targets, epochs=200, learning_rate=0.01, l1_lambda=1e-4))]
+    pub fn fit<'py>(
+        &mut self,
+        py: Python<'py>,
+        inputs: Vec<Vec<f64>>,
+        targets: Vec<Vec<f64>>,
+        epochs: usize,
+        learning_rate: f64,
+        l1_lambda: f64,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let cfg = KanTrainerConfig {
+            epochs,
+            learning_rate,
+            l1_lambda,
+            ..Default::default()
+        };
+        let hist = py
+            .allow_threads(|| train_kan_network(&mut self.inner, &inputs, &targets, &cfg))
+            .map_err(ml_err_to_py)?;
+        let dict = PyDict::new(py);
+        dict.set_item("losses", hist.losses)?;
+        dict.set_item("final_loss", hist.final_loss)?;
+        dict.set_item("epochs_run", hist.epochs_run)?;
+        Ok(dict)
+    }
+
+    /// Performs a single online SGD update step for streaming adaptation.
+    #[pyo3(signature = (input, target, learning_rate=0.01, l1_lambda=0.0))]
+    pub fn partial_fit(
+        &mut self,
+        input: Vec<f64>,
+        target: Vec<f64>,
+        learning_rate: f64,
+        l1_lambda: f64,
+    ) -> PyResult<f64> {
+        partial_fit_kan_step(&mut self.inner, &input, &target, learning_rate, l1_lambda)
+            .map_err(ml_err_to_py)
     }
 
     /// Serializes the network topology and weights to a JSON string.
@@ -631,6 +674,224 @@ fn py_extract_feature_importance<'py>(
     network.extract_feature_importance(py, feature_names)
 }
 
+/// Differentiable ATR with continuous span `tau > 0` and analytical gradients.
+#[pyclass(name = "DifferentiableAtr", module = "quantwave.ml")]
+pub struct PyDifferentiableAtr {
+    inner: DifferentiableAtr,
+}
+
+#[pymethods]
+impl PyDifferentiableAtr {
+    #[new]
+    #[pyo3(signature = (span=14.0))]
+    pub fn new(span: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: DifferentiableAtr::new(span).map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn step(&mut self, high: f64, low: f64, close: f64) -> (f64, f64) {
+        self.inner.step(high, low, close)
+    }
+
+    pub fn next(&mut self, high: f64, low: f64, close: f64) -> f64 {
+        self.inner.next((high, low, close))
+    }
+
+    #[getter]
+    pub fn span(&self) -> f64 {
+        self.inner.span()
+    }
+
+    #[getter]
+    pub fn grad_span(&self) -> f64 {
+        self.inner.grad_span()
+    }
+
+    #[pyo3(signature = (learning_rate, loss_gradient, min_span=1.0, max_span=200.0))]
+    pub fn update_span(
+        &mut self,
+        learning_rate: f64,
+        loss_gradient: f64,
+        min_span: f64,
+        max_span: f64,
+    ) {
+        self.inner
+            .update_span(learning_rate, loss_gradient, min_span, max_span);
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    pub fn batch(
+        &mut self,
+        py: Python<'_>,
+        highs: Vec<f64>,
+        lows: Vec<f64>,
+        closes: Vec<f64>,
+    ) -> PyResult<(Vec<f64>, Vec<f64>)> {
+        if highs.len() != lows.len() || highs.len() != closes.len() {
+            return Err(PyValueError::new_err(
+                "highs, lows, and closes must have equal length",
+            ));
+        }
+        Ok(py.allow_threads(|| {
+            let n = highs.len();
+            let mut vals = Vec::with_capacity(n);
+            let mut grads = Vec::with_capacity(n);
+            for i in 0..n {
+                let (v, g) = self.inner.step(highs[i], lows[i], closes[i]);
+                vals.push(v);
+                grads.push(g);
+            }
+            (vals, grads)
+        }))
+    }
+}
+
+/// Differentiable EWMA Bollinger Bands with analytical span gradients.
+#[pyclass(name = "DifferentiableBollinger", module = "quantwave.ml")]
+pub struct PyDifferentiableBollinger {
+    inner: DifferentiableBollinger,
+}
+
+#[pymethods]
+impl PyDifferentiableBollinger {
+    #[new]
+    #[pyo3(signature = (span=20.0, num_std=2.0))]
+    pub fn new(span: f64, num_std: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: DifferentiableBollinger::new(span, num_std).map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn step<'py>(&mut self, py: Python<'py>, price: f64) -> PyResult<Bound<'py, PyDict>> {
+        let out = self.inner.step(price);
+        let d = PyDict::new(py);
+        d.set_item("middle", out.middle)?;
+        d.set_item("upper", out.upper)?;
+        d.set_item("lower", out.lower)?;
+        d.set_item("bandwidth", out.bandwidth)?;
+        d.set_item("percent_b", out.percent_b)?;
+        d.set_item("grad_middle_span", out.grad_middle_span)?;
+        d.set_item("grad_upper_span", out.grad_upper_span)?;
+        d.set_item("grad_lower_span", out.grad_lower_span)?;
+        d.set_item("grad_percent_b_span", out.grad_percent_b_span)?;
+        Ok(d)
+    }
+
+    pub fn next(&mut self, price: f64) -> f64 {
+        self.inner.next(price)
+    }
+
+    #[getter]
+    pub fn span(&self) -> f64 {
+        self.inner.span()
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Differentiable 1D Kalman Filter with analytical `grad_q` and `grad_r`.
+#[pyclass(name = "DifferentiableKalman", module = "quantwave.ml")]
+pub struct PyDifferentiableKalman {
+    inner: DifferentiableKalman,
+}
+
+#[pymethods]
+impl PyDifferentiableKalman {
+    #[new]
+    #[pyo3(signature = (q=0.01, r=1.0))]
+    pub fn new(q: f64, r: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: DifferentiableKalman::new(q, r).map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn step(&mut self, z: f64) -> (f64, f64, f64, f64) {
+        let o = self.inner.step(z);
+        (o.estimate, o.gain, o.grad_q, o.grad_r)
+    }
+
+    pub fn next(&mut self, z: f64) -> f64 {
+        self.inner.next(z)
+    }
+
+    #[getter]
+    pub fn process_noise(&self) -> f64 {
+        self.inner.process_noise()
+    }
+
+    #[getter]
+    pub fn measurement_noise(&self) -> f64 {
+        self.inner.measurement_noise()
+    }
+
+    #[pyo3(signature = (learning_rate, loss_gradient, min_noise=1e-6, max_noise=100.0))]
+    pub fn update_noise(
+        &mut self,
+        learning_rate: f64,
+        loss_gradient: f64,
+        min_noise: f64,
+        max_noise: f64,
+    ) {
+        self.inner
+            .update_noise(learning_rate, loss_gradient, min_noise, max_noise);
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Online adaptive Ridge regression via Recursive Least Squares (RLS).
+#[pyclass(name = "OnlineRidge", module = "quantwave.ml")]
+pub struct PyOnlineRidge {
+    inner: OnlineRidge,
+}
+
+#[pymethods]
+impl PyOnlineRidge {
+    #[new]
+    #[pyo3(signature = (num_features, forgetting_factor=0.99, ridge=1e-3))]
+    pub fn new(num_features: usize, forgetting_factor: f64, ridge: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: OnlineRidge::new(num_features, forgetting_factor, ridge)
+                .map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn predict(&self, features: Vec<f64>) -> PyResult<f64> {
+        self.inner.predict(&features).map_err(ml_err_to_py)
+    }
+
+    pub fn update(&mut self, features: Vec<f64>, target: f64) -> PyResult<(f64, f64)> {
+        self.inner.update(&features, target).map_err(ml_err_to_py)
+    }
+
+    #[getter]
+    pub fn weights(&self) -> Vec<f64> {
+        self.inner.weights().to_vec()
+    }
+
+    #[getter]
+    pub fn bias(&self) -> f64 {
+        self.inner.bias()
+    }
+
+    #[getter]
+    pub fn updates(&self) -> usize {
+        self.inner.updates()
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
 /// Registers the `quantwave._ml` classes and module functions into PyO3.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyKanNetwork>()?;
@@ -638,6 +899,10 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDifferentiableEma>()?;
     m.add_class::<PyDifferentiableRsi>()?;
     m.add_class::<PyDifferentiableMacd>()?;
+    m.add_class::<PyDifferentiableAtr>()?;
+    m.add_class::<PyDifferentiableBollinger>()?;
+    m.add_class::<PyDifferentiableKalman>()?;
+    m.add_class::<PyOnlineRidge>()?;
 
     m.add_function(wrap_pyfunction!(py_extract_symbolic_formula, m)?)?;
     m.add_function(wrap_pyfunction!(py_extract_feature_importance, m)?)?;

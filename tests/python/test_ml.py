@@ -268,3 +268,53 @@ def test_pytorch_learnable_rsi():
     optimizer.step()
     assert model.span.item() != initial_span
 
+
+def test_kan_network_fit_and_partial_fit():
+    kan = KanNetwork(layers=[2, 4, 1], grid_size=6, x_min=-1.5, x_max=1.5)
+    xs = [[-1.0 + 2.0 * i / 19.0, 0.5 * ((-1.0 + 2.0 * i / 19.0) ** 2)] for i in range(20)]
+    ys = [[x[0] * 1.5 - x[1] * 0.8] for x in xs]
+
+    hist = kan.fit(xs, ys, epochs=100, learning_rate=0.02, l1_lambda=1e-4)
+    assert hist["epochs_run"] == 100
+    assert hist["final_loss"] < hist["losses"][0] * 0.1
+
+    loss1 = kan.partial_fit([0.25, 0.1], [0.5], learning_rate=0.02)
+    loss2 = kan.partial_fit([0.25, 0.1], [0.5], learning_rate=0.02)
+    assert loss2 < loss1
+
+
+def test_expanded_tin_and_online_ridge():
+    from quantwave.ml import (
+        DifferentiableAtr,
+        DifferentiableBollinger,
+        DifferentiableKalman,
+        OnlineRidge,
+    )
+
+    atr = DifferentiableAtr(span=6.0)
+    v, g = atr.step(102.0, 99.0, 101.0)
+    assert v == pytest.approx(3.0)
+    assert g == 0.0
+    v2, g2 = atr.step(105.0, 100.0, 104.0)
+    assert v2 > 3.0 and g2 != 0.0
+
+    bb = DifferentiableBollinger(span=8.0, num_std=2.0)
+    for p in [100.0, 102.0, 99.5, 103.5]:
+        out = bb.step(p)
+    assert out["upper"] > out["middle"] > out["lower"]
+    assert isinstance(out["grad_percent_b_span"], float)
+
+    kf = DifferentiableKalman(q=0.1, r=1.0)
+    for z in [100.0, 101.5, 99.8, 102.2]:
+        est, gain, gq, gr = kf.step(z)
+    assert 0.0 < gain < 1.0
+    assert isinstance(gq, float) and isinstance(gr, float)
+
+    ridge = OnlineRidge(num_features=2, forgetting_factor=0.99, ridge=1e-3)
+    for i in range(60):
+        x = [i * 0.1, (i % 5) * 0.2]
+        y = 2.0 * x[0] - 1.0 * x[1] + 0.5
+        ridge.update(x, y)
+    assert ridge.predict([1.0, 0.4]) == pytest.approx(2.1, abs=0.05)
+
+
