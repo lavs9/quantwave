@@ -220,20 +220,20 @@ def _utc_date(ts: Optional[int]) -> Optional[str]:
     return datetime.fromtimestamp(ts, tz=timezone.utc).date().isoformat()
 
 
-def _extract_trades(report) -> tuple[list[float], list[Optional[str]]]:
-    """Pull (pnl_net, exit_utc_date) lists from a report's trades frame,
+def _extract_trades(report) -> tuple[list[float], list[Optional[int]]]:
+    """Pull (pnl_net, exit_ts) lists from a report's trades frame,
     the same ``report.result.trades`` access pattern used by
     ``robustness.py`` / mirrored from ``monte_carlo.rs``'s
     ``extract_trade_pnls``."""
     trades: pl.DataFrame = report.result.trades
     if trades.is_empty() or "pnl_net" not in trades.columns:
         return [], []
-    pnls = trades["pnl_net"].to_list()
+    pnls = [float(p) for p in trades["pnl_net"].to_list()]
     if "exit_ts" in trades.columns:
-        exit_dates = [_utc_date(ts) for ts in trades["exit_ts"].to_list()]
+        exit_ts = trades["exit_ts"].to_list()
     else:
-        exit_dates = [None] * len(pnls)
-    return pnls, exit_dates
+        exit_ts = [None] * len(pnls)
+    return pnls, exit_ts
 
 
 def _block_bootstrap_indices(
@@ -442,7 +442,7 @@ def simulate_prop_firm_challenge(
     if not (0.0 < profit_split <= 1.0):
         raise ValueError(f"profit_split must be in (0, 1], got {profit_split!r}")
 
-    pnls, exit_dates = _extract_trades(report)
+    pnls, exit_ts = _extract_trades(report)
     n_trades = len(pnls)
 
     if n_simulations < _MIN_SIMULATIONS or n_trades == 0:
@@ -457,44 +457,32 @@ def simulate_prop_firm_challenge(
             "economics": None,
         }
 
-    rng = random.Random(seed)
-    outcomes: list[str] = []
-    trade_counts: list[int] = []
+    from quantwave import _backtest
 
-    for _ in range(n_simulations):
-        order = _block_bootstrap_indices(rng, n_trades, block_size)
-        outcome, taken = _simulate_one_path(
-            pnls,
-            exit_dates,
-            order,
-            rule_set,
-            initial_balance,
-            profit_target_pct,
-            max_drawdown_pct,
-            max_daily_loss_pct,
-            trailing_lock_at_breakeven=trailing_lock_at_breakeven,
-            min_winning_days=min_winning_days,
-            max_single_day_profit_share=max_single_day_profit_share,
-        )
-        outcomes.append(outcome)
-        trade_counts.append(taken)
+    raw = _backtest.simulate_prop_firm(
+        pnls,
+        exit_ts,
+        rule_set,
+        float(initial_balance),
+        float(profit_target_pct),
+        float(max_drawdown_pct),
+        float(max_daily_loss_pct),
+        n_simulations=int(n_simulations),
+        block_size=int(block_size),
+        seed=int(seed),
+        trailing_lock_at_breakeven=bool(trailing_lock_at_breakeven),
+        min_winning_days=int(min_winning_days),
+        max_single_day_profit_share=max_single_day_profit_share,
+    )
 
-    n = len(outcomes)
-    n_pass = sum(1 for o in outcomes if o == "pass")
-    n_dd = sum(1 for o in outcomes if o == "max_drawdown")
-    n_daily = sum(1 for o in outcomes if o == "daily_loss")
-    n_ran_out = sum(1 for o in outcomes if o == "ran_out")
+    n = raw["n_simulations"]
+    n_pass = raw["n_pass"]
+    n_dd = raw["n_max_drawdown"]
+    n_daily = raw["n_daily_loss"]
+    n_ran_out = raw["n_ran_out"]
 
     pass_probability = n_pass / n
     ci_low, ci_high = wilson_interval(n_pass, n)
-
-    trade_counts_sorted = sorted(trade_counts)
-
-    def _pctile(p: float) -> float:
-        if not trade_counts_sorted:
-            return 0.0
-        idx = round((len(trade_counts_sorted) - 1) * p)
-        return float(trade_counts_sorted[idx])
 
     economics = (
         _compute_economics(
@@ -521,9 +509,9 @@ def simulate_prop_firm_challenge(
             "ran_out_without_outcome": n_ran_out / n,
         },
         "trades_to_outcome": {
-            "p5": _pctile(0.05),
-            "median": statistics.median(trade_counts),
-            "p95": _pctile(0.95),
+            "p5": raw["p5"],
+            "median": raw["median"],
+            "p95": raw["p95"],
         },
         "economics": economics,
     }

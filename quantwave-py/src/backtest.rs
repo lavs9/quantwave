@@ -17,10 +17,11 @@ use quantwave_backtest::{
     BacktestConfig, BacktestEngine, BacktestError, BacktestReport, BacktestResult,
     BenchmarkMetrics, CostModel, ExecutionDelay, ExecutionModel, InFoldOptimizer, MonteCarloConfig,
     MonteCarloPathSummary, MonteCarloReturnConfig, MonteCarloSummary, Order, OrderType,
-    PerformanceMetrics, PortfolioAllocator, PortfolioMode, RebalancePolicy, Side, SignalType,
-    StopConfig, StopEvaluationMode, SweepVariant, TearsheetOptions, TpeConfig, WalkForwardConfig,
-    monte_carlo_return_paths, monte_carlo_trade_bootstrap, render_tearsheet_html,
-    run_order_simulation, run_walk_forward, run_walk_forward_optimize_with,
+    PerformanceMetrics, PortfolioAllocator, PortfolioMode, PropFirmConfig, PropFirmRuleSet,
+    RebalancePolicy, Side, SignalType, StopConfig, StopEvaluationMode, SweepVariant,
+    TearsheetOptions, TpeConfig, WalkForwardConfig, monte_carlo_return_paths,
+    monte_carlo_trade_bootstrap, render_tearsheet_html, run_order_simulation, run_walk_forward,
+    run_walk_forward_optimize_with, simulate_prop_firm_paths,
 };
 use std::io::Cursor;
 
@@ -1248,6 +1249,72 @@ fn order_backtest_py(
     Ok((PyDataFrame(trades_df), PyDataFrame(equity_df)))
 }
 
+#[pyfunction(name = "simulate_prop_firm")]
+#[pyo3(signature = (
+    pnls, exit_ts, rule_set, initial_balance, profit_target_pct, max_drawdown_pct,
+    max_daily_loss_pct, n_simulations=2000, block_size=8, seed=42,
+    trailing_lock_at_breakeven=false, min_winning_days=0, max_single_day_profit_share=None
+))]
+#[allow(clippy::too_many_arguments)]
+fn simulate_prop_firm_py<'py>(
+    py: Python<'py>,
+    pnls: Vec<f64>,
+    exit_ts: Vec<Option<i64>>,
+    rule_set: &str,
+    initial_balance: f64,
+    profit_target_pct: f64,
+    max_drawdown_pct: f64,
+    max_daily_loss_pct: f64,
+    n_simulations: usize,
+    block_size: usize,
+    seed: u64,
+    trailing_lock_at_breakeven: bool,
+    min_winning_days: usize,
+    max_single_day_profit_share: Option<f64>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let parsed_rule_set = match rule_set {
+        "static" => PropFirmRuleSet::Static,
+        "trailing" => PropFirmRuleSet::Trailing,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "rule_set must be 'static' or 'trailing', got {other:?}"
+            )));
+        }
+    };
+    let exit_days: Vec<Option<i64>> = exit_ts
+        .into_iter()
+        .map(|ts| ts.map(|t| t.div_euclid(86_400)))
+        .collect();
+    let cfg = PropFirmConfig {
+        rule_set: parsed_rule_set,
+        initial_balance,
+        profit_target_pct,
+        max_drawdown_pct,
+        max_daily_loss_pct,
+        n_simulations,
+        block_size,
+        seed,
+        trailing_lock_at_breakeven,
+        min_winning_days,
+        max_single_day_profit_share,
+    };
+
+    let out = py
+        .allow_threads(|| simulate_prop_firm_paths(&pnls, &exit_days, &cfg))
+        .map_err(map_err)?;
+
+    let dict = PyDict::new(py);
+    dict.set_item("n_simulations", out.n_simulations)?;
+    dict.set_item("n_pass", out.n_pass)?;
+    dict.set_item("n_max_drawdown", out.n_max_drawdown)?;
+    dict.set_item("n_daily_loss", out.n_daily_loss)?;
+    dict.set_item("n_ran_out", out.n_ran_out)?;
+    dict.set_item("p5", out.trades_to_outcome_p5)?;
+    dict.set_item("median", out.trades_to_outcome_median)?;
+    dict.set_item("p95", out.trades_to_outcome_p95)?;
+    Ok(dict)
+}
+
 /// Native backtest engine (PyO3 + pyo3-polars).
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBacktestConfig>()?;
@@ -1256,6 +1323,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBacktestReport>()?;
     m.add_function(wrap_pyfunction!(monte_carlo_trade_bootstrap_py, m)?)?;
     m.add_function(wrap_pyfunction!(monte_carlo_return_paths_py, m)?)?;
+    m.add_function(wrap_pyfunction!(simulate_prop_firm_py, m)?)?;
     m.add_function(wrap_pyfunction!(run_walk_forward_py, m)?)?;
     m.add_function(wrap_pyfunction!(run_walk_forward_optimize_py, m)?)?;
     m.add_function(wrap_pyfunction!(order_backtest_py, m)?)?;

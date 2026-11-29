@@ -1,6 +1,7 @@
 //! Native O(1) DMI family — TA-Lib Wilder smoothing parity (ADX, ADXR, DX, +DI, -DI).
 
 use crate::traits::Next;
+use crate::utils::RingBuffer;
 
 /// Shared Wilder-smoothed TR / +DM / -DM state.
 #[derive(Debug, Clone)]
@@ -198,7 +199,7 @@ impl Next<(f64, f64, f64)> for DX {
 pub struct ADX {
     pub timeperiod: usize,
     core: DmiCore,
-    dx_values: Vec<f64>,
+    dx_sum: f64,
     adx: f64,
     adx_ready: bool,
 }
@@ -208,7 +209,7 @@ impl ADX {
         Self {
             timeperiod,
             core: DmiCore::new(timeperiod),
-            dx_values: Vec::new(),
+            dx_sum: 0.0,
             adx: 0.0,
             adx_ready: false,
         }
@@ -236,13 +237,13 @@ impl Next<(f64, f64, f64)> for ADX {
         }
 
         if bar < adx_start {
-            self.dx_values.push(dx);
+            self.dx_sum += dx;
             return f64::NAN;
         }
 
         if bar == adx_start {
-            self.dx_values.push(dx);
-            let seed: f64 = self.dx_values.iter().sum::<f64>() / period as f64;
+            self.dx_sum += dx;
+            let seed = self.dx_sum / period as f64;
             self.adx = seed;
             self.adx_ready = true;
             return seed;
@@ -267,7 +268,8 @@ impl Next<(f64, f64, f64)> for ADX {
 pub struct ADXR {
     pub timeperiod: usize,
     adx: ADX,
-    adx_history: Vec<f64>,
+    adx_history: RingBuffer<f64>,
+    bar_index: usize,
 }
 
 impl ADXR {
@@ -275,7 +277,8 @@ impl ADXR {
         Self {
             timeperiod,
             adx: ADX::new(timeperiod),
-            adx_history: Vec::new(),
+            adx_history: RingBuffer::with_capacity(timeperiod.max(1)),
+            bar_index: 0,
         }
     }
 }
@@ -286,18 +289,27 @@ impl Next<(f64, f64, f64)> for ADXR {
     fn next(&mut self, (high, low, close): (f64, f64, f64)) -> Self::Output {
         let period = self.timeperiod;
         let adx_val = self.adx.next((high, low, close));
-        self.adx_history.push(adx_val);
+        if period > 0 {
+            if self.adx_history.len() == period {
+                self.adx_history.pop_front();
+            }
+            self.adx_history.push_back(adx_val);
+        }
+
+        let bar = self.bar_index;
+        self.bar_index += 1;
+
+        if period < 2 {
+            return f64::NAN;
+        }
 
         let adxr_lookback = 3 * period - 2;
-        let bar = self.adx_history.len().saturating_sub(1);
-        if bar < adxr_lookback {
+        if bar < adxr_lookback || adx_val.is_nan() {
             return f64::NAN;
         }
-        if adx_val.is_nan() {
+        let Some(&past) = self.adx_history.front() else {
             return f64::NAN;
-        }
-        let past_idx = bar + 1 - period;
-        let past = self.adx_history[past_idx];
+        };
         if past.is_nan() {
             return f64::NAN;
         }

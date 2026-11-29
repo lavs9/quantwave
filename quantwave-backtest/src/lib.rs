@@ -102,7 +102,8 @@ pub use metrics::{
 };
 pub use monte_carlo::{
     MonteCarloConfig, MonteCarloPathSummary, MonteCarloReturnConfig, MonteCarloSummary,
-    monte_carlo_return_paths, monte_carlo_trade_bootstrap,
+    PropFirmConfig, PropFirmOutcome, PropFirmRuleSet, monte_carlo_return_paths,
+    monte_carlo_trade_bootstrap, simulate_prop_firm_paths,
 };
 pub use order_exec::{OrderSim, run_order_simulation};
 pub use orders::{
