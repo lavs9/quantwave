@@ -1,9 +1,15 @@
 {
-  "indicator_count": 230,
+  "indicator_count": 235,
   "parity_proptest_count": 225,
   "exemption_count": 7,
-  "gap_count": 0,
-  "gaps": [],
+  "gap_count": 5,
+  "gaps": [
+    "efficiency_ratio",
+    "garman_klass_vol",
+    "parkinson_vol",
+    "rogers_satchell_vol",
+    "yang_zhang_vol"
+  ],
   "indicators": [
     {
       "slug": "adaptive_ema",
@@ -782,6 +788,14 @@
       "status": "ok"
     },
     {
+      "slug": "efficiency_ratio",
+      "source_file": "kama",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
+    },
+    {
       "slug": "ehlers_autocorrelation",
       "source_file": "ehlers_autocorrelation",
       "parity_proptest": "quantwave-core/src/indicators/ehlers_autocorrelation.rs",
@@ -924,6 +938,14 @@
       "exempt": false,
       "gold_gap": null,
       "status": "ok"
+    },
+    {
+      "slug": "garman_klass_vol",
+      "source_file": "volatility_estimators",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
     },
     {
       "slug": "gaussian_filter",
@@ -1350,6 +1372,14 @@
       "status": "ok"
     },
     {
+      "slug": "parkinson_vol",
+      "source_file": "volatility_estimators",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
+    },
+    {
       "slug": "percent_rank",
       "source_file": "series_norm",
       "parity_proptest": "quantwave-core/src/indicators/series_norm.rs",
@@ -1460,6 +1490,14 @@
       "exempt": false,
       "gold_gap": null,
       "status": "ok"
+    },
+    {
+      "slug": "rogers_satchell_vol",
+      "source_file": "volatility_estimators",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
     },
     {
       "slug": "roofing_filter",
@@ -1820,6 +1858,14 @@
       "exempt": true,
       "gold_gap": null,
       "status": "ok"
+    },
+    {
+      "slug": "yang_zhang_vol",
+      "source_file": "volatility_estimators",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
     },
     {
       "slug": "zero_lag",
