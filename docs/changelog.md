@@ -4,7 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-01
+
+### Added
+- **PyPI `quantwave.ml` Packaging, Native Seeded KAN Trainer & Type Stubs (GH-70).**
+  - Included the full Rust + Python `quantwave.ml` subsystem (`KanNetwork`, `KanIndicator`, `DifferentiableEma`, `DifferentiableRsi`, `DifferentiableMacd`, `DifferentiableAtr`, `DifferentiableBollinger`, `DifferentiableKalman`, `OnlineRidge`).
+  - Added deterministic seeded `KanNetwork(..., seed=...)` initialization and `KanNetwork.fit(inputs, targets, epochs=200, lr=..., l1_lambda=..., l2=..., seed=..., val_split=...)` + `partial_fit(...)` in Rust, PyO3, and `quantwave-py/python/quantwave/ml.pyi`.
+- **OHLC Range Volatility Estimators & Efficiency Ratio (`quantwave-yyzj.5`).**
+  - Added `ParkinsonVolatility`, `GarmanKlassVolatility`, `RogersSatchellVolatility`, `YangZhangVolatility`, and `EfficiencyRatio` with `IndicatorMetadata` (`235` total indicators), Polars `.ta` expressions, and PyO3 bindings.
+- **Performance & Architecture Overhaul (`quantwave-yyzj.1`–`.3`).**
+  - Polars `cont_slice()` zero-copy fast-path drivers across `quantwave-polars` and `quantwave-py` (`4.371 ms` for 1M-row `.ta.sma(20)`, `1.88x` faster than Polars native `rolling_mean` on Apple Silicon).
+  - Rayon parallelism in `monte_carlo_trade_bootstrap`, `monte_carlo_return_paths`, `run_param_sweep`, `run_walk_forward`, and `run_walk_forward_optimize_with` with deterministic SplitMix64 seeding + `py.allow_threads` GIL release in `quantwave-py`.
+  - Bounded `O(1)` `RingBuffer` memory in `ADX`/`ADXR` and Rayon-parallelized Rust prop-firm Monte Carlo (`simulate_prop_firm_paths`).
+
+### Fixed
+- **Volatility Clusterer Multi-Regime Separation (GH-70).**
+  - Fixed `VolatilityClusterer` premature centroid initialization and unbounded count decay that caused all post-warmup bars on long series (e.g. NIFTY 2008–2026) to collapse to `Crisis`.
+- **`Function("aroon")` Output Ordering.**
+  - Fixed `aroon` metadata `output_names` order (`["aroon_down", "aroon_up"]`) to match TA-Lib and `.ta.all()`.
+
 ## [0.11.0] - 2026-11-16
+
+> **Correction (2026-12-01, GH-70):** Tag `v0.11.0` (`93621605`) predated the `quantwave.ml` commits (`c7eaec49`, `128ad8c3`, `ae3b1366`), so `0.11.0` on PyPI did not ship `quantwave.ml`. Those commits and the native KAN trainer ship in `0.12.0`.
 
 ### Added
 - **Machine Learning & Neural Indicators Subsystem (`quantwave-core/src/ml`, `quantwave-3g51`).**

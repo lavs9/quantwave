@@ -278,6 +278,15 @@ def test_kan_network_fit_and_partial_fit():
     assert hist["epochs_run"] == 100
     assert hist["final_loss"] < hist["losses"][0] * 0.1
 
+    # Seeded deterministic training + L2 + validation split
+    kan_a = KanNetwork(layers=[2, 4, 1], grid_size=6, x_min=-1.5, x_max=1.5, seed=7)
+    kan_b = KanNetwork(layers=[2, 4, 1], grid_size=6, x_min=-1.5, x_max=1.5, seed=7)
+    hist_a = kan_a.fit(xs, ys, epochs=50, lr=0.02, l2=1e-4, seed=7, val_split=0.2)
+    hist_b = kan_b.fit(xs, ys, epochs=50, lr=0.02, l2=1e-4, seed=7, val_split=0.2)
+    assert hist_a["losses"] == hist_b["losses"]
+    assert hist_a["val_losses"] == hist_b["val_losses"]
+    assert len(hist_a["val_losses"]) == 50
+
     loss1 = kan.partial_fit([0.25, 0.1], [0.5], learning_rate=0.02)
     loss2 = kan.partial_fit([0.25, 0.1], [0.5], learning_rate=0.02)
     assert loss2 < loss1
@@ -316,5 +325,25 @@ def test_expanded_tin_and_online_ridge():
         y = 2.0 * x[0] - 1.0 * x[1] + 0.5
         ridge.update(x, y)
     assert ridge.predict([1.0, 0.4]) == pytest.approx(2.1, abs=0.05)
+
+
+def test_volatility_clusterer_multiple_regimes():
+    import polars as pl
+    import quantwave  # noqa: F401
+
+    highs, lows, closes = [], [], []
+    for i in range(180):
+        amp = 4.0 if 60 <= i < 120 else 0.25
+        c = 100.0 + ((i % 2) - 0.5) * amp * 0.5
+        highs.append(c + amp)
+        lows.append(c - amp)
+        closes.append(c)
+
+    df = pl.DataFrame({"high": highs, "low": lows, "close": closes})
+    out = df.select(
+        pl.col("high").ta.volatility_clusterer("low", "close", atr_period=14, window_size=30, k=3).alias("vol_regime")
+    )
+    labels = set(out["vol_regime"].to_list()[30:])
+    assert len(labels) >= 2, f"expected >1 regime label, got {labels}"
 
 

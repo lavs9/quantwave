@@ -109,6 +109,35 @@ impl KanLayer {
         })
     }
 
+    /// Creates a new [`KanLayer`] with deterministic pseudo-random initialization from `seed`.
+    pub fn new_with_seed(
+        in_features: usize,
+        out_features: usize,
+        num_intervals: usize,
+        degree: usize,
+        x_min: f64,
+        x_max: f64,
+        seed: u64,
+    ) -> Result<Self, MlError> {
+        let mut layer = Self::new(
+            in_features,
+            out_features,
+            num_intervals,
+            degree,
+            x_min,
+            x_max,
+        )?;
+        for (idx, w) in layer.spline_weights.iter_mut().enumerate() {
+            let mut z = seed.wrapping_add((idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^= z >> 31;
+            let unit = ((z >> 11) as f64) / ((1u64 << 53) as f64);
+            *w = (unit - 0.5) * 0.04;
+        }
+        Ok(layer)
+    }
+
     /// Creates a new `KanLayer` with custom explicit weights.
     ///
     /// # Errors

@@ -61,13 +61,14 @@ impl PyKanNetwork {
     /// * `x_min` - Minimum domain bound for the spline grid (default: -1.0).
     /// * `x_max` - Maximum domain bound for the spline grid (default: 1.0).
     #[new]
-    #[pyo3(signature = (layers, grid_size=5, spline_order=3, x_min=-1.0, x_max=1.0))]
+    #[pyo3(signature = (layers, grid_size=5, spline_order=3, x_min=-1.0, x_max=1.0, seed=None))]
     pub fn new(
         layers: Vec<usize>,
         grid_size: usize,
         spline_order: usize,
         x_min: f64,
         x_max: f64,
+        seed: Option<u64>,
     ) -> PyResult<Self> {
         if layers.len() < 2 {
             return Err(PyValueError::new_err(
@@ -79,8 +80,19 @@ impl PyKanNetwork {
         for i in 0..layers.len() - 1 {
             let in_dim = layers[i];
             let out_dim = layers[i + 1];
-            let layer = KanLayer::new(in_dim, out_dim, grid_size, spline_order, x_min, x_max)
-                .map_err(ml_err_to_py)?;
+            let layer = match seed {
+                Some(s) => KanLayer::new_with_seed(
+                    in_dim,
+                    out_dim,
+                    grid_size,
+                    spline_order,
+                    x_min,
+                    x_max,
+                    s.wrapping_add(i as u64),
+                ),
+                None => KanLayer::new(in_dim, out_dim, grid_size, spline_order, x_min, x_max),
+            }
+            .map_err(ml_err_to_py)?;
             kan_layers.push(layer);
         }
 
@@ -167,23 +179,34 @@ impl PyKanNetwork {
         Ok(result)
     }
 
-    /// Trains the network in pure Rust using Adam + L1 sparsity regularization.
+    /// Trains the network in pure Rust using Adam + L1/L2 regularization.
     ///
-    /// Returns a dict with `losses`, `final_loss`, and `epochs_run`.
-    #[pyo3(signature = (inputs, targets, epochs=200, learning_rate=0.01, l1_lambda=1e-4))]
+    /// Returns a dict with `losses`, `val_losses`, `final_loss`, and `epochs_run`.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        inputs, targets, epochs=200, lr=None, learning_rate=0.01,
+        l1_lambda=1e-4, l2=0.0, seed=None, val_split=None
+    ))]
     pub fn fit<'py>(
         &mut self,
         py: Python<'py>,
         inputs: Vec<Vec<f64>>,
         targets: Vec<Vec<f64>>,
         epochs: usize,
+        lr: Option<f64>,
         learning_rate: f64,
         l1_lambda: f64,
+        l2: f64,
+        seed: Option<u64>,
+        val_split: Option<f64>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let cfg = KanTrainerConfig {
             epochs,
-            learning_rate,
+            learning_rate: lr.unwrap_or(learning_rate),
             l1_lambda,
+            l2_lambda: l2,
+            seed,
+            val_split,
             ..Default::default()
         };
         let hist = py
@@ -191,6 +214,7 @@ impl PyKanNetwork {
             .map_err(ml_err_to_py)?;
         let dict = PyDict::new(py);
         dict.set_item("losses", hist.losses)?;
+        dict.set_item("val_losses", hist.val_losses)?;
         dict.set_item("final_loss", hist.final_loss)?;
         dict.set_item("epochs_run", hist.epochs_run)?;
         Ok(dict)

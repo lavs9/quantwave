@@ -5,12 +5,15 @@ use crate::ml::kan::layer::silu;
 use crate::ml::kan::network::KanNetwork;
 use serde::{Deserialize, Serialize};
 
-/// Configuration for training a [`KanNetwork`] with Adam and L1 sparsity regularization.
+/// Configuration for training a [`KanNetwork`] with Adam and L1/L2 sparsity regularization.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct KanTrainerConfig {
     pub epochs: usize,
     pub learning_rate: f64,
     pub l1_lambda: f64,
+    pub l2_lambda: f64,
+    pub seed: Option<u64>,
+    pub val_split: Option<f64>,
     pub beta1: f64,
     pub beta2: f64,
     pub eps: f64,
@@ -22,6 +25,9 @@ impl Default for KanTrainerConfig {
             epochs: 200,
             learning_rate: 1e-2,
             l1_lambda: 1e-4,
+            l2_lambda: 0.0,
+            seed: None,
+            val_split: None,
             beta1: 0.9,
             beta2: 0.999,
             eps: 1e-8,
@@ -33,6 +39,7 @@ impl Default for KanTrainerConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KanTrainingHistory {
     pub losses: Vec<f64>,
+    pub val_losses: Vec<f64>,
     pub final_loss: f64,
     pub epochs_run: usize,
 }
@@ -141,9 +148,38 @@ pub fn train_kan_network(
         })
         .collect();
 
-    let n_samples = inputs.len() as f64;
+    if let Some(vs) = config.val_split
+        && (!vs.is_finite() || vs <= 0.0 || vs >= 1.0)
+    {
+        return Err(MlError::InvalidParameter(vs));
+    }
+
+    // Build deterministic train/val index split when val_split is requested
+    let total_n = inputs.len();
+    let mut order: Vec<usize> = (0..total_n).collect();
+    if let Some(seed) = config.seed {
+        // Deterministic Fisher-Yates shuffle via SplitMix64
+        let mut s = seed;
+        for i in (1..total_n).rev() {
+            s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = (s ^ (s >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^= z >> 31;
+            let j = (z as usize) % (i + 1);
+            order.swap(i, j);
+        }
+    }
+    let val_len = match config.val_split {
+        Some(vs) if total_n >= 2 => ((total_n as f64 * vs).round() as usize).clamp(1, total_n - 1),
+        _ => 0,
+    };
+    let train_indices = &order[..total_n - val_len];
+    let val_indices = &order[total_n - val_len..];
+
+    let n_samples = train_indices.len() as f64;
     let inv_n_out = 2.0 / (n_samples * out_dim as f64);
     let mut losses = Vec::with_capacity(config.epochs);
+    let mut val_losses = Vec::with_capacity(if val_len > 0 { config.epochs } else { 0 });
 
     for step in 1..=config.epochs {
         for st in &mut adam {
@@ -152,7 +188,9 @@ pub fn train_kan_network(
 
         let mut total_mse = 0.0;
 
-        for (x, target) in inputs.iter().zip(targets.iter()) {
+        for &sample_idx in train_indices {
+            let x = &inputs[sample_idx];
+            let target = &targets[sample_idx];
             // Forward pass with per-layer activation & basis caches
             let mut cur = x.clone();
             for (l_idx, layer) in network.layers().iter().enumerate() {
@@ -229,15 +267,16 @@ pub fn train_kan_network(
         let mse = total_mse / (n_samples * out_dim as f64);
         losses.push(mse);
 
-        // Adam parameter update with L1 subgradient regularization
+        // Adam parameter update with L1 + L2 regularization
         let b1_corr = 1.0 - config.beta1.powi(step as i32);
         let b2_corr = 1.0 - config.beta2.powi(step as i32);
         let lr = config.learning_rate;
         let l1 = config.l1_lambda;
+        let l2 = config.l2_lambda;
 
         for (layer, st) in network.layers_mut().iter_mut().zip(adam.iter_mut()) {
             for (k, w) in layer.base_weights_mut().iter_mut().enumerate() {
-                let g = st.g_base[k] + l1 * w.signum();
+                let g = st.g_base[k] + l1 * w.signum() + l2 * (*w);
                 st.m_base[k] = config.beta1 * st.m_base[k] + (1.0 - config.beta1) * g;
                 st.v_base[k] = config.beta2 * st.v_base[k] + (1.0 - config.beta2) * g * g;
                 let m_hat = st.m_base[k] / b1_corr;
@@ -245,7 +284,7 @@ pub fn train_kan_network(
                 *w -= lr * m_hat / (v_hat.sqrt() + config.eps);
             }
             for (k, w) in layer.spline_weights_mut().iter_mut().enumerate() {
-                let g = st.g_spline[k] + l1 * w.signum();
+                let g = st.g_spline[k] + l1 * w.signum() + l2 * (*w);
                 st.m_spline[k] = config.beta1 * st.m_spline[k] + (1.0 - config.beta1) * g;
                 st.v_spline[k] = config.beta2 * st.v_spline[k] + (1.0 - config.beta2) * g * g;
                 let m_hat = st.m_spline[k] / b1_corr;
@@ -253,11 +292,24 @@ pub fn train_kan_network(
                 *w -= lr * m_hat / (v_hat.sqrt() + config.eps);
             }
         }
+
+        if !val_indices.is_empty() {
+            let mut val_mse = 0.0;
+            for &vi in val_indices {
+                let pred = network.forward(&inputs[vi])?;
+                for j in 0..out_dim {
+                    let diff = pred[j] - targets[vi][j];
+                    val_mse += diff * diff;
+                }
+            }
+            val_losses.push(val_mse / (val_indices.len() as f64 * out_dim as f64));
+        }
     }
 
     let final_loss = *losses.last().unwrap_or(&0.0);
     Ok(KanTrainingHistory {
         losses,
+        val_losses,
         final_loss,
         epochs_run: config.epochs,
     })
