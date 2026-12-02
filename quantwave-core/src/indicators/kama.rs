@@ -256,4 +256,28 @@ mod tests {
         er2.next(10.0);
         approx::assert_relative_eq!(er2.next(10.0), 0.0, epsilon = 1e-12);
     }
+
+    proptest! {
+        #[test]
+        fn test_efficiency_ratio_parity(
+            inputs in prop::collection::vec(1.0..100.0, 20..80),
+        ) {
+            let period = 10usize;
+            let mut er = EfficiencyRatio::new(period);
+            let streaming: Vec<f64> = inputs.iter().map(|&x| er.next(x)).collect();
+            for (i, &val) in streaming.iter().enumerate() {
+                if i < period {
+                    prop_assert!(val.is_nan());
+                } else {
+                    let signal = (inputs[i] - inputs[i - period]).abs();
+                    let mut noise = 0.0;
+                    for j in 0..period {
+                        noise += (inputs[i - j] - inputs[i - j - 1]).abs();
+                    }
+                    let expected = if noise != 0.0 { signal / noise } else { 0.0 };
+                    approx::assert_relative_eq!(val, expected, epsilon = 1e-10);
+                }
+            }
+        }
+    }
 }

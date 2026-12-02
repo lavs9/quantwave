@@ -359,6 +359,7 @@ pub const YANG_ZHANG_VOL_METADATA: IndicatorMetadata = IndicatorMetadata {
 mod tests {
     use super::*;
     use approx::assert_relative_eq;
+    use proptest::prelude::*;
 
     #[test]
     fn test_volatility_estimators_analytical_values() {
@@ -392,5 +393,124 @@ mod tests {
         let hl = (110.0_f64 / 90.0_f64).ln();
         let expected = (hl * hl / (4.0 * std::f64::consts::LN_2)).sqrt();
         assert_relative_eq!(val, expected, epsilon = 1e-12);
+    }
+
+    fn ohlc_bars(len: usize, raw: &[(f64, f64, f64, f64)]) -> Vec<(f64, f64, f64, f64)> {
+        raw.iter()
+            .take(len)
+            .map(|&(a, b, c, d)| {
+                let hi = a.max(b).max(c).max(d);
+                let lo = a.min(b).min(c).min(d);
+                (c, hi, lo, d)
+            })
+            .collect()
+    }
+
+    proptest! {
+        #[test]
+        fn test_parkinson_vol_parity(
+            raw in prop::collection::vec((10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0), 20..60),
+        ) {
+            let period = 10usize;
+            let bars = ohlc_bars(raw.len(), &raw);
+            let mut ind = ParkinsonVolatility::new(period);
+            let got: Vec<f64> = bars.iter().map(|&b| ind.next(b)).collect();
+            for (i, &v) in got.iter().enumerate() {
+                if i + 1 < period {
+                    prop_assert!(v.is_nan());
+                } else {
+                    let sum: f64 = bars[i + 1 - period..=i]
+                        .iter()
+                        .map(|&(_, h, l, _)| {
+                            let hl = (h / l).ln();
+                            (hl * hl) / (4.0 * std::f64::consts::LN_2)
+                        })
+                        .sum();
+                    assert_relative_eq!(v, (sum / period as f64).max(0.0).sqrt(), epsilon = 1e-10);
+                }
+            }
+        }
+
+        #[test]
+        fn test_garman_klass_vol_parity(
+            raw in prop::collection::vec((10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0), 20..60),
+        ) {
+            let period = 10usize;
+            let bars = ohlc_bars(raw.len(), &raw);
+            let mut ind = GarmanKlassVolatility::new(period);
+            let got: Vec<f64> = bars.iter().map(|&b| ind.next(b)).collect();
+            let coeff = 2.0 * std::f64::consts::LN_2 - 1.0;
+            for (i, &v) in got.iter().enumerate() {
+                if i + 1 < period {
+                    prop_assert!(v.is_nan());
+                } else {
+                    let sum: f64 = bars[i + 1 - period..=i]
+                        .iter()
+                        .map(|&(o, h, l, c)| {
+                            let hl = (h / l).ln();
+                            let co = (c / o).ln();
+                            0.5 * hl * hl - coeff * co * co
+                        })
+                        .sum();
+                    assert_relative_eq!(v, (sum / period as f64).max(0.0).sqrt(), epsilon = 1e-10);
+                }
+            }
+        }
+
+        #[test]
+        fn test_rogers_satchell_vol_parity(
+            raw in prop::collection::vec((10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0), 20..60),
+        ) {
+            let period = 10usize;
+            let bars = ohlc_bars(raw.len(), &raw);
+            let mut ind = RogersSatchellVolatility::new(period);
+            let got: Vec<f64> = bars.iter().map(|&b| ind.next(b)).collect();
+            for (i, &v) in got.iter().enumerate() {
+                if i + 1 < period {
+                    prop_assert!(v.is_nan());
+                } else {
+                    let sum: f64 = bars[i + 1 - period..=i]
+                        .iter()
+                        .map(|&(o, h, l, c)| {
+                            (h / c).ln() * (h / o).ln() + (l / c).ln() * (l / o).ln()
+                        })
+                        .sum();
+                    assert_relative_eq!(v, (sum / period as f64).max(0.0).sqrt(), epsilon = 1e-10);
+                }
+            }
+        }
+
+        #[test]
+        fn test_yang_zhang_vol_parity(
+            raw in prop::collection::vec((10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0, 10.0f64..100.0), 20..60),
+        ) {
+            let period = 10usize;
+            let bars = ohlc_bars(raw.len(), &raw);
+            let mut ind = YangZhangVolatility::new(period);
+            let got: Vec<f64> = bars.iter().map(|&b| ind.next(b)).collect();
+            let p_f = period as f64;
+            let k = 0.34 / (1.34 + (p_f + 1.0) / (p_f - 1.0));
+            for (i, &v) in got.iter().enumerate() {
+                if i < period {
+                    prop_assert!(v.is_nan());
+                } else {
+                    let window = &bars[i + 1 - period..=i];
+                    let prev_closes = &bars[i - period..i];
+                    let o_rets: Vec<f64> = window.iter().zip(prev_closes.iter())
+                        .map(|(&(o, _, _, _), &(_, _, _, pc))| (o / pc).ln())
+                        .collect();
+                    let c_rets: Vec<f64> = window.iter().map(|&(o, _, _, c)| (c / o).ln()).collect();
+                    let rs_mean: f64 = window.iter()
+                        .map(|&(o, h, l, c)| (h / c).ln() * (h / o).ln() + (l / c).ln() * (l / o).ln())
+                        .sum::<f64>() / p_f;
+                    let o_mean = o_rets.iter().sum::<f64>() / p_f;
+                    let c_mean = c_rets.iter().sum::<f64>() / p_f;
+                    let s2_o = o_rets.iter().map(|&x| (x - o_mean).powi(2)).sum::<f64>() / (p_f - 1.0);
+                    let s2_c = c_rets.iter().map(|&x| (x - c_mean).powi(2)).sum::<f64>() / (p_f - 1.0);
+                    let expected = (s2_o + k * s2_c + (1.0 - k) * rs_mean).max(0.0).sqrt();
+                    assert_relative_eq!(v, expected, epsilon = 1e-10);
+                }
+            }
+        }
     }
 }

@@ -1,15 +1,9 @@
 {
   "indicator_count": 235,
-  "parity_proptest_count": 225,
+  "parity_proptest_count": 230,
   "exemption_count": 7,
-  "gap_count": 5,
-  "gaps": [
-    "efficiency_ratio",
-    "garman_klass_vol",
-    "parkinson_vol",
-    "rogers_satchell_vol",
-    "yang_zhang_vol"
-  ],
+  "gap_count": 0,
+  "gaps": [],
   "indicators": [
     {
       "slug": "adaptive_ema",
@@ -790,10 +784,10 @@
     {
       "slug": "efficiency_ratio",
       "source_file": "kama",
-      "parity_proptest": null,
+      "parity_proptest": "quantwave-core/src/indicators/kama.rs",
       "exempt": false,
       "gold_gap": null,
-      "status": "gap"
+      "status": "ok"
     },
     {
       "slug": "ehlers_autocorrelation",
@@ -942,10 +936,10 @@
     {
       "slug": "garman_klass_vol",
       "source_file": "volatility_estimators",
-      "parity_proptest": null,
+      "parity_proptest": "quantwave-core/src/indicators/volatility_estimators.rs",
       "exempt": false,
       "gold_gap": null,
-      "status": "gap"
+      "status": "ok"
     },
     {
       "slug": "gaussian_filter",
@@ -1374,10 +1368,10 @@
     {
       "slug": "parkinson_vol",
       "source_file": "volatility_estimators",
-      "parity_proptest": null,
+      "parity_proptest": "quantwave-core/src/indicators/volatility_estimators.rs",
       "exempt": false,
       "gold_gap": null,
-      "status": "gap"
+      "status": "ok"
     },
     {
       "slug": "percent_rank",
@@ -1494,10 +1488,10 @@
     {
       "slug": "rogers_satchell_vol",
       "source_file": "volatility_estimators",
-      "parity_proptest": null,
+      "parity_proptest": "quantwave-core/src/indicators/volatility_estimators.rs",
       "exempt": false,
       "gold_gap": null,
-      "status": "gap"
+      "status": "ok"
     },
     {
       "slug": "roofing_filter",
@@ -1862,10 +1856,10 @@
     {
       "slug": "yang_zhang_vol",
       "source_file": "volatility_estimators",
-      "parity_proptest": null,
+      "parity_proptest": "quantwave-core/src/indicators/volatility_estimators.rs",
       "exempt": false,
       "gold_gap": null,
-      "status": "gap"
+      "status": "ok"
     },
     {
       "slug": "zero_lag",
