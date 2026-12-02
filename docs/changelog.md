@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-02
+
+### Fixed
+- **Python 3.9 Compatibility in `_ta_namespace.py`.**
+  - Replaced Python 3.10+ `str | pl.Expr` union annotations on the new volatility estimator methods with `Union[str, pl.Expr]` so `import quantwave` and `.ta` register cleanly on Python 3.9 (`cp39-abi3` wheel smoke).
+
 ## [0.12.0] - 2026-12-01
 
 ### Added
