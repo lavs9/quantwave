@@ -3,10 +3,10 @@
 QuantWave publishes **only measured numbers** from the reproducible harness in `benchmarks/`. No hand-written throughput claims.
 
 <!-- bench:meta:start -->
-**Last harness run:** 2026-11-29T16:29:03.692247+00:00
+**Last harness run:** 2026-12-06T15:22:17.204623+00:00
 **Harness version:** 2
 **Dataset:** 1,000,000 rows, seed `1364656129`
-**Host CPU:** arm · **RAM:** unknown · **OS:** Darwin 27.0.0
+**Host CPU:** x86_64 · **RAM:** 15.6 GB · **OS:** Linux 7.0.0-1020-azure
 
 Regenerate: `python benchmarks/harness.py && python scripts/render_benchmarks.py`
 <!-- bench:meta:end -->
@@ -41,9 +41,9 @@ Measured on **1,000,000** synthetic OHLCV rows (+ symbol column where noted).
 
 | Indicator | Mode | Time (ms) |
 |-----------|------|-----------|
-| SMA (20) | streaming | 5.5097 |
+| SMA (20) | streaming | 4.6706 |
 | RSI (14) | streaming | 0.0000 |
-| SuperTrend (10,3) | streaming | 10.0139 |
+| SuperTrend (10,3) | streaming | 9.4143 |
 
 > Criterion HTML reports: `cargo bench -p quantwave-core --bench indicator_throughput` (100,000 rows per case).
 <!-- bench:throughput:end -->
@@ -57,12 +57,12 @@ Correctness pre-check on 1k rows passed before timing.
 
 | Library | Time (ms) |
 |---------|-----------|
-| QuantWave (.ta) | 4.3710 |
-| Polars rolling_mean | 8.2291 |
-| Pandas rolling | 4.4024 |
+| QuantWave (.ta) | 5.4628 |
+| Polars rolling_mean | 9.1657 |
+| Pandas rolling | 10.6967 |
 | TA-Lib | _not installed_ |
 
-**Library versions:** numpy 2.5.4, pandas 3.1.1, pandas_ta not_installed, polars 2.1.0, quantwave 0.11.0, talib not_installed
+**Library versions:** numpy 2.5.5, pandas 3.1.2, pandas_ta not_installed, polars 1.44.2, quantwave 0.12.1, talib not_installed
 <!-- bench:comparisons:end -->
 
 ## Streaming Latency
@@ -74,8 +74,8 @@ Source: `per_tick_instrumented` — real per-tick instrumentation, not batch ms 
 
 | Indicator | Mean (ns) | P99 (ns) |
 |-----------|-----------|----------|
-| SMA (20) | 23.5 | 42.0 |
-| RSI (14) | 27.4 | 42.0 |
+| SMA (20) | 33.1 | 41.0 |
+| RSI (14) | 29.6 | 31.0 |
 <!-- bench:latency:end -->
 
 ## Methodology
