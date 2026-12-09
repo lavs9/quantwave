@@ -88,6 +88,7 @@ mod stops;
 mod sweep;
 mod tearsheet;
 mod tpe;
+mod validation;
 mod walk_forward;
 
 use chrono::{DateTime, Utc};
@@ -123,6 +124,10 @@ pub use sweep::{SweepVariant, run_param_sweep, single_param_variants};
 pub use tearsheet::{TearsheetOptions, render_tearsheet_html};
 use thiserror::Error;
 pub use tpe::{TpeConfig, TpeResult, TpeTrial, optimize_tpe, tpe_select_from_pool};
+pub use validation::{
+    DsrResult, PboResult, PsrResult, PurgedFold, deflated_sharpe_ratio, probabilistic_sharpe_ratio,
+    probability_of_backtest_overfitting, purged_kfold_splits,
+};
 pub use walk_forward::{
     InFoldOptimizer, WalkForwardConfig, run_walk_forward, run_walk_forward_optimize,
     run_walk_forward_optimize_with,

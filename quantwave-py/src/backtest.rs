@@ -15,13 +15,15 @@ use quantwave_backtest::risk::{
 };
 use quantwave_backtest::{
     BacktestConfig, BacktestEngine, BacktestError, BacktestReport, BacktestResult,
-    BenchmarkMetrics, CostModel, ExecutionDelay, ExecutionModel, InFoldOptimizer, MonteCarloConfig,
-    MonteCarloPathSummary, MonteCarloReturnConfig, MonteCarloSummary, Order, OrderType,
-    PerformanceMetrics, PortfolioAllocator, PortfolioMode, PropFirmConfig, PropFirmRuleSet,
-    RebalancePolicy, Side, SignalType, StopConfig, StopEvaluationMode, SweepVariant,
-    TearsheetOptions, TpeConfig, WalkForwardConfig, monte_carlo_return_paths,
-    monte_carlo_trade_bootstrap, render_tearsheet_html, run_order_simulation, run_walk_forward,
-    run_walk_forward_optimize_with, simulate_prop_firm_paths,
+    BenchmarkMetrics, CostModel, DsrResult, ExecutionDelay, ExecutionModel, InFoldOptimizer,
+    MonteCarloConfig, MonteCarloPathSummary, MonteCarloReturnConfig, MonteCarloSummary, Order,
+    OrderType, PboResult, PerformanceMetrics, PortfolioAllocator, PortfolioMode, PropFirmConfig,
+    PropFirmRuleSet, PsrResult, PurgedFold, RebalancePolicy, Side, SignalType, StopConfig,
+    StopEvaluationMode, SweepVariant, TearsheetOptions, TpeConfig, WalkForwardConfig,
+    deflated_sharpe_ratio, monte_carlo_return_paths, monte_carlo_trade_bootstrap,
+    probabilistic_sharpe_ratio, probability_of_backtest_overfitting, purged_kfold_splits,
+    render_tearsheet_html, run_order_simulation, run_walk_forward, run_walk_forward_optimize_with,
+    simulate_prop_firm_paths,
 };
 use std::io::Cursor;
 
@@ -1315,6 +1317,93 @@ fn simulate_prop_firm_py<'py>(
     Ok(dict)
 }
 
+#[pyfunction]
+#[pyo3(name = "probabilistic_sharpe_ratio", signature = (returns, benchmark_sr=0.0))]
+fn probabilistic_sharpe_ratio_py<'py>(
+    py: Python<'py>,
+    returns: Vec<f64>,
+    benchmark_sr: f64,
+) -> PyResult<Bound<'py, PyDict>> {
+    let out: PsrResult = py
+        .allow_threads(|| probabilistic_sharpe_ratio(&returns, benchmark_sr))
+        .map_err(map_err)?;
+    let dict = PyDict::new(py);
+    dict.set_item("observed_sr", out.observed_sr)?;
+    dict.set_item("benchmark_sr", out.benchmark_sr)?;
+    dict.set_item("psr", out.psr)?;
+    dict.set_item("skewness", out.skewness)?;
+    dict.set_item("kurtosis", out.kurtosis)?;
+    dict.set_item("n_observations", out.n_observations)?;
+    Ok(dict)
+}
+
+#[pyfunction]
+#[pyo3(name = "deflated_sharpe_ratio", signature = (returns, n_trials, sr_variance))]
+fn deflated_sharpe_ratio_py<'py>(
+    py: Python<'py>,
+    returns: Vec<f64>,
+    n_trials: usize,
+    sr_variance: f64,
+) -> PyResult<Bound<'py, PyDict>> {
+    let out: DsrResult = py
+        .allow_threads(|| deflated_sharpe_ratio(&returns, n_trials, sr_variance))
+        .map_err(map_err)?;
+    let dict = PyDict::new(py);
+    dict.set_item("observed_sr", out.observed_sr)?;
+    dict.set_item("sr_threshold", out.sr_threshold)?;
+    dict.set_item("dsr", out.dsr)?;
+    dict.set_item("skewness", out.skewness)?;
+    dict.set_item("kurtosis", out.kurtosis)?;
+    dict.set_item("n_observations", out.n_observations)?;
+    dict.set_item("n_trials", out.n_trials)?;
+    Ok(dict)
+}
+
+#[pyfunction]
+#[pyo3(name = "probability_of_backtest_overfitting", signature = (trial_returns, n_blocks=16))]
+fn probability_of_backtest_overfitting_py<'py>(
+    py: Python<'py>,
+    trial_returns: Vec<Vec<f64>>,
+    n_blocks: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let out: PboResult = py
+        .allow_threads(|| probability_of_backtest_overfitting(&trial_returns, n_blocks))
+        .map_err(map_err)?;
+    let dict = PyDict::new(py);
+    dict.set_item("pbo", out.pbo)?;
+    dict.set_item("n_splits", out.n_splits)?;
+    dict.set_item("n_blocks", out.n_blocks)?;
+    dict.set_item("n_trials", out.n_trials)?;
+    dict.set_item("mean_logit", out.mean_logit)?;
+    dict.set_item("mean_oos_sr_of_is_winner", out.mean_oos_sr_of_is_winner)?;
+    dict.set_item("logits", out.logits)?;
+    Ok(dict)
+}
+
+#[pyfunction]
+#[pyo3(name = "purged_kfold_splits", signature = (sample_spans, n_splits=5, embargo_pct=0.01))]
+fn purged_kfold_splits_py<'py>(
+    py: Python<'py>,
+    sample_spans: Vec<(usize, usize)>,
+    n_splits: usize,
+    embargo_pct: f64,
+) -> PyResult<Vec<Bound<'py, PyDict>>> {
+    let folds: Vec<PurgedFold> = py
+        .allow_threads(|| purged_kfold_splits(&sample_spans, n_splits, embargo_pct))
+        .map_err(map_err)?;
+    let mut result = Vec::with_capacity(folds.len());
+    for fold in folds {
+        let dict = PyDict::new(py);
+        dict.set_item("fold_id", fold.fold_id)?;
+        dict.set_item("train_indices", fold.train_indices)?;
+        dict.set_item("test_indices", fold.test_indices)?;
+        dict.set_item("purged_count", fold.purged_count)?;
+        dict.set_item("embargoed_count", fold.embargoed_count)?;
+        result.push(dict);
+    }
+    Ok(result)
+}
+
 /// Native backtest engine (PyO3 + pyo3-polars).
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBacktestConfig>()?;
@@ -1327,5 +1416,9 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(run_walk_forward_py, m)?)?;
     m.add_function(wrap_pyfunction!(run_walk_forward_optimize_py, m)?)?;
     m.add_function(wrap_pyfunction!(order_backtest_py, m)?)?;
+    m.add_function(wrap_pyfunction!(probabilistic_sharpe_ratio_py, m)?)?;
+    m.add_function(wrap_pyfunction!(deflated_sharpe_ratio_py, m)?)?;
+    m.add_function(wrap_pyfunction!(probability_of_backtest_overfitting_py, m)?)?;
+    m.add_function(wrap_pyfunction!(purged_kfold_splits_py, m)?)?;
     Ok(())
 }
