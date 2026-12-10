@@ -7,7 +7,7 @@ QuantWave's primary credibility claim is **correctness**: one mathematical imple
 ## Coverage snapshot
 
 <!-- VALIDATION:STATS:START -->
-**Last updated:** 2026-12-02T11:02:03Z (UTC)
+**Last updated:** 2026-12-10T03:29:11Z (UTC)
 
 | Metric | Count | Source |
 |--------|------:|--------|
@@ -18,8 +18,8 @@ QuantWave's primary credibility claim is **correctness**: one mathematical imple
 | Python gold parity deferred (HMM) | 2 | regime fixtures — separate suite |
 | Rust `#[test]` functions (core) | 781 | `rg '#[test]' quantwave-core` |
 | Rust `#[test]` functions (polars) | 48 | `rg '#[test]' quantwave-polars` |
-| Rust `#[test]` functions (backtest) | 209 | `rg '#[test]' quantwave-backtest` |
-| Rust tests (total, 3 crates) | **1038** | sum of above |
+| Rust `#[test]` functions (backtest) | 213 | `rg '#[test]' quantwave-backtest` |
+| Rust tests (total, 3 crates) | **1042** | sum of above |
 | `proptest!` blocks (core) | **173** | `rg 'proptest!\{' quantwave-core` |
 | `check_batch_streaming_parity` call sites | 4 | indicator modules |
 | TA-Lib parity test functions | 134 | `test_*_talib_parity.rs` |
