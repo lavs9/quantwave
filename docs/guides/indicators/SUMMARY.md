@@ -218,11 +218,16 @@
         - [Garman-Klass Volatility](native/garman_klass_volatility.md)
         - [Parkinson Volatility](native/parkinson_volatility.md)
         - [Rogers-Satchell Volatility](native/rogers_satchell_volatility.md)
+        - [Roll Spread](native/roll_spread.md)
         - [Yang-Zhang Volatility](native/yang_zhang_volatility.md)
     - Volume
+        - [Amihud Illiquidity](native/amihud_illiquidity.md)
+        - [Kyle Lambda](native/kyle_lambda.md)
+        - [Order Flow Imbalance](native/order_flow_imbalance.md)
         - [Session VWAP with Standard Deviation Bands](native/session_vwap_with_standard_deviation_bands.md)
         - [Volume Positive Negative](native/volume_positive_negative.md)
         - [Volume Profile](native/volume_profile.md)
+        - [VPIN](native/vpin.md)
     - Momentum
         - [Gap Momentum](native/gap_momentum.md)
         - [Stochastic Distance Oscillator](native/stochastic_distance_oscillator.md)
@@ -249,6 +254,9 @@
         - [gaussian_hmm](native/gaussian_hmm.md)
         - [hmm_forecast](native/hmm_forecast.md)
         - [lambda_hmm](native/lambda_hmm.md)
+    - Overlap
+        - [Microprice](native/microprice.md)
+        - [Volume-Clocked EMA](native/volume_clocked_ema.md)
     - Price Action / SMC
         - [choch](native/choch.md)
         - [fair_value_gap](native/fair_value_gap.md)

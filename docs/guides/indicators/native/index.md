@@ -1,6 +1,6 @@
 # Native Indicators
 
-QuantWave ships **235 production-grade native indicators** in Rust with bit-identical batch (Polars `.ta()`) and streaming (`Next<T>`) parity.
+QuantWave ships **242 production-grade native indicators** in Rust with bit-identical batch (Polars `.ta()`) and streaming (`Next<T>`) parity.
 
 Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md).
 
@@ -15,7 +15,7 @@ Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md
 
 ## Complete indicator catalog
 
-**235 indicators** across 17 categories. Click any name for formulas, parameters, usage examples, edge cases, and sources.
+**242 indicators** across 18 categories. Click any name for formulas, parameters, usage examples, edge cases, and sources.
 
 ### Price Action (5)
 
@@ -252,22 +252,27 @@ Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md
 | [Adaptive Exponential Moving Average](adaptive_exponential_moving_average.md) | `adaptive_ema` |
 | [True Range Adjusted Exponential Moving Average](true_range_adjusted_exponential_moving_average.md) | `tradj_ema` |
 
-### Volatility (4)
+### Volatility (5)
 
 | Indicator | Slug |
 |-----------|------|
 | [Garman-Klass Volatility](garman_klass_volatility.md) | `garman_klass_vol` |
 | [Parkinson Volatility](parkinson_volatility.md) | `parkinson_vol` |
 | [Rogers-Satchell Volatility](rogers_satchell_volatility.md) | `rogers_satchell_vol` |
+| [Roll Spread](roll_spread.md) | `roll_spread` |
 | [Yang-Zhang Volatility](yang_zhang_volatility.md) | `yang_zhang_vol` |
 
-### Volume (3)
+### Volume (7)
 
 | Indicator | Slug |
 |-----------|------|
+| [Amihud Illiquidity](amihud_illiquidity.md) | `amihud_illiquidity` |
+| [Kyle Lambda](kyle_lambda.md) | `kyle_lambda` |
+| [Order Flow Imbalance](order_flow_imbalance.md) | `order_flow_imbalance` |
 | [Session VWAP with Standard Deviation Bands](session_vwap_with_standard_deviation_bands.md) | `session_vwap` |
 | [Volume Positive Negative](volume_positive_negative.md) | `vpn` |
 | [Volume Profile](volume_profile.md) | `volume_profile` |
+| [VPIN](vpin.md) | `vpin` |
 
 ### Momentum (2)
 
@@ -322,6 +327,13 @@ Every page follows [Documentation Standards](../../../DOCUMENTATION_STANDARDS.md
 | [gaussian_hmm](gaussian_hmm.md) | `gaussian_hmm` |
 | [hmm_forecast](hmm_forecast.md) | `hmm_forecast` |
 | [lambda_hmm](lambda_hmm.md) | `lambda_hmm` |
+
+### Overlap (2)
+
+| Indicator | Slug |
+|-----------|------|
+| [Microprice](microprice.md) | `microprice` |
+| [Volume-Clocked EMA](volume_clocked_ema.md) | `volume_clocked_ema` |
 
 ### Price Action / SMC (3)
 
