@@ -1,7 +1,7 @@
 //! # quantwave-core
 //!
 //! Core technical-analysis engine for [QuantWave](https://lavs9.github.io/quantwave/):
-//! **235** native indicators, Ehlers DSP, price-action detectors, regime features,
+//! **242** native indicators, Ehlers DSP, price-action detectors, regime features,
 //! and the [`Next<Input>`](traits::Next) streaming trait that powers batch/streaming parity.
 //!
 //! ## Quick start (streaming)
@@ -66,6 +66,10 @@ pub use indicators::market_structure::{
     extract_pa_events,
 };
 pub use indicators::math::*;
+pub use indicators::microstructure::{
+    AmihudIlliquidity, KyleLambda, Microprice, OrderFlowImbalance, RollSpread, VolumeClockedEma,
+    Vpin,
+};
 pub use indicators::momentum::*;
 pub use indicators::obvm::Obvm;
 pub use indicators::overlap::*;

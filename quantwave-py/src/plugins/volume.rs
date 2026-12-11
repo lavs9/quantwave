@@ -4,6 +4,21 @@ use serde::Deserialize;
 
 use quantwave_core::indicators::incremental::volume_ta::{AD, ADOSC};
 use quantwave_core::traits::Next;
+use quantwave_core::{
+    AmihudIlliquidity, KyleLambda, Microprice, OrderFlowImbalance, RollSpread, VolumeClockedEma,
+    Vpin,
+};
+
+#[derive(Deserialize)]
+struct SinglePeriodKwargs {
+    timeperiod: usize,
+}
+
+#[derive(Deserialize)]
+struct VpinKwargs {
+    bucket_size: f64,
+    n_buckets: usize,
+}
 
 #[derive(Deserialize)]
 struct AdoscKwargs {
@@ -67,5 +82,65 @@ fn adosc(inputs: &[Series], kwargs: AdoscKwargs) -> PolarsResult<Series> {
     Ok(out.into_series())
 }
 
-// OBV is missing from volume_ta.rs in core or maybe it is there but I missed it in grep.
-// Let's hold off on OBV until I double check if it's there.
+#[polars_expr(output_type=Float64)]
+fn vpin(inputs: &[Series], kwargs: VpinKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_2in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        Vpin::new(kwargs.bucket_size, kwargs.n_buckets),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn amihud_illiquidity(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_2in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        AmihudIlliquidity::new(kwargs.timeperiod),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn roll_spread(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_1in_1out_skip_nan(&inputs[0], RollSpread::new(kwargs.timeperiod))
+}
+
+#[polars_expr(output_type=Float64)]
+fn kyle_lambda(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_2in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        KyleLambda::new(kwargs.timeperiod),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn microprice(inputs: &[Series]) -> PolarsResult<Series> {
+    super::drivers::eval_4in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        Microprice::new(),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn order_flow_imbalance(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_4in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        &inputs[2],
+        &inputs[3],
+        OrderFlowImbalance::new(kwargs.timeperiod),
+    )
+}
+
+#[polars_expr(output_type=Float64)]
+fn volume_clocked_ema(inputs: &[Series], kwargs: SinglePeriodKwargs) -> PolarsResult<Series> {
+    super::drivers::eval_2in_1out_skip_nan(
+        &inputs[0],
+        &inputs[1],
+        VolumeClockedEma::new(kwargs.timeperiod),
+    )
+}

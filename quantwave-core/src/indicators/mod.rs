@@ -79,6 +79,7 @@ pub mod market_state;
 pub mod market_structure;
 pub mod math;
 pub mod mesa_stochastic;
+pub mod microstructure;
 pub mod momentum;
 pub mod my_rsi;
 pub mod noise_elimination;

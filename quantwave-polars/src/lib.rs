@@ -211,6 +211,103 @@ impl<'a> QuantWaveNamespace<'a> {
             "yang_zhang_vol",
         )
     }
+
+    pub fn vpin(self, close: &str, volume: &str, bucket_size: f64, n_buckets: usize) -> LazyFrame {
+        let close_str = close.to_string();
+        let vol_str = volume.to_string();
+        let out_name = "vpin".to_string();
+        let out_name_closure = out_name.clone();
+        self.0
+            .clone()
+            .with_columns([as_struct(vec![col(&close_str), col(&vol_str)])
+                .map(
+                    move |s| {
+                        let ca = s.struct_()?;
+                        let s1 = ca.field_by_name(&close_str)?;
+                        let s2 = ca.field_by_name(&vol_str)?;
+                        let ca1 = s1.f64()?;
+                        let ca2 = s2.f64()?;
+                        let out = drivers::map_2in_1out_nan_on_null(
+                            ca1,
+                            ca2,
+                            &out_name_closure,
+                            quantwave_core::Vpin::new(bucket_size, n_buckets),
+                        );
+                        Ok(Some(Column::from(out)))
+                    },
+                    GetOutput::from_type(DataType::Float64),
+                )
+                .alias(&out_name)])
+    }
+
+    pub fn amihud_illiquidity(self, close: &str, volume: &str, period: usize) -> LazyFrame {
+        self.math_operator_2_in_1_out_period::<quantwave_core::AmihudIlliquidity>(
+            close,
+            volume,
+            period,
+            "amihud_illiquidity",
+        )
+    }
+
+    pub fn roll_spread(self, close: &str, period: usize) -> LazyFrame {
+        self.math_operator_1_in_1_out_period::<quantwave_core::RollSpread>(
+            close,
+            period,
+            "roll_spread",
+        )
+    }
+
+    pub fn kyle_lambda(self, close: &str, volume: &str, period: usize) -> LazyFrame {
+        self.math_operator_2_in_1_out_period::<quantwave_core::KyleLambda>(
+            close,
+            volume,
+            period,
+            "kyle_lambda",
+        )
+    }
+
+    pub fn microprice(
+        self,
+        bid_price: &str,
+        ask_price: &str,
+        bid_size: &str,
+        ask_size: &str,
+    ) -> LazyFrame {
+        self.ta_4_in_1_out_default::<quantwave_core::Microprice>(
+            bid_price,
+            ask_price,
+            bid_size,
+            ask_size,
+            "microprice",
+        )
+    }
+
+    pub fn order_flow_imbalance(
+        self,
+        bid_price: &str,
+        ask_price: &str,
+        bid_size: &str,
+        ask_size: &str,
+        period: usize,
+    ) -> LazyFrame {
+        self.ta_4_in_1_out_period::<quantwave_core::OrderFlowImbalance>(
+            bid_price,
+            ask_price,
+            bid_size,
+            ask_size,
+            period,
+            "order_flow_imbalance",
+        )
+    }
+
+    pub fn volume_clocked_ema(self, close: &str, volume: &str, period: usize) -> LazyFrame {
+        self.math_operator_2_in_1_out_period::<quantwave_core::VolumeClockedEma>(
+            close,
+            volume,
+            period,
+            "volume_clocked_ema",
+        )
+    }
     pub fn midpoint(self, name: &str, period: usize) -> LazyFrame {
         self.math_operator_1_in_1_out_period::<MIDPOINT>(name, period, "midpoint")
     }

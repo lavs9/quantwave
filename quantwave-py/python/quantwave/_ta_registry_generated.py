@@ -57,6 +57,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "native_batch": "amdetector",
         "native_streaming": "AmDetector",
     },
+    "amihud_illiquidity": {
+        "slug": "amihud_illiquidity",
+        "polars_method": "amihud_illiquidity",
+        "native_batch": None,
+        "native_streaming": None,
+    },
     "apo": {
         "slug": "apo",
         "polars_method": "apo",
@@ -885,6 +891,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "native_batch": "kinematickalman",
         "native_streaming": "KinematicKalman",
     },
+    "kyle_lambda": {
+        "slug": "kyle_lambda",
+        "polars_method": "kyle_lambda",
+        "native_batch": None,
+        "native_streaming": None,
+    },
     "laguerre_filter": {
         "slug": "laguerre_filter",
         "polars_method": None,
@@ -969,6 +981,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "native_batch": "mfi",
         "native_streaming": "Mfi",
     },
+    "microprice": {
+        "slug": "microprice",
+        "polars_method": "microprice",
+        "native_batch": None,
+        "native_streaming": None,
+    },
     "mom": {
         "slug": "mom",
         "polars_method": "mom",
@@ -1026,6 +1044,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
     "order_block": {
         "slug": "order_block",
         "polars_method": None,
+        "native_batch": None,
+        "native_streaming": None,
+    },
+    "order_flow_imbalance": {
+        "slug": "order_flow_imbalance",
+        "polars_method": "order_flow_imbalance",
         "native_batch": None,
         "native_streaming": None,
     },
@@ -1128,6 +1152,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
     "rogers_satchell_vol": {
         "slug": "rogers_satchell_vol",
         "polars_method": "rogers_satchell_vol",
+        "native_batch": None,
+        "native_streaming": None,
+    },
+    "roll_spread": {
+        "slug": "roll_spread",
+        "polars_method": "roll_spread",
         "native_batch": None,
         "native_streaming": None,
     },
@@ -1347,6 +1377,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "native_batch": "usi",
         "native_streaming": "Usi",
     },
+    "volume_clocked_ema": {
+        "slug": "volume_clocked_ema",
+        "polars_method": "volume_clocked_ema",
+        "native_batch": None,
+        "native_streaming": None,
+    },
     "volume_profile": {
         "slug": "volume_profile",
         "polars_method": None,
@@ -1364,6 +1400,12 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
         "polars_method": None,
         "native_batch": "vosspredictor",
         "native_streaming": "VossPredictor",
+    },
+    "vpin": {
+        "slug": "vpin",
+        "polars_method": "vpin",
+        "native_batch": None,
+        "native_streaming": None,
     },
     "vpn": {
         "slug": "vpn",
@@ -1427,7 +1469,7 @@ TA_REGISTRY: dict[str, TaRegistryEntry] = {
     },
 }
 
-METADATA_SLUG_COUNT: int = 235
+METADATA_SLUG_COUNT: int = 242
 
 UNBOUND_SLUGS: tuple[str, ...] = (
     "choch",

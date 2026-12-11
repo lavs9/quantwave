@@ -79,6 +79,13 @@ use crate::indicators::market_structure::EXTREME_RECLAIM_METADATA;
 use crate::indicators::market_structure::MARKET_STRUCTURE_METADATA;
 use crate::indicators::market_structure::PRICE_IMBALANCE_METADATA;
 use crate::indicators::mesa_stochastic::MESA_STOCHASTIC_METADATA;
+use crate::indicators::microstructure::AMIHUD_ILLIQUIDITY_METADATA;
+use crate::indicators::microstructure::KYLE_LAMBDA_METADATA;
+use crate::indicators::microstructure::MICROPRICE_METADATA;
+use crate::indicators::microstructure::ORDER_FLOW_IMBALANCE_METADATA;
+use crate::indicators::microstructure::ROLL_SPREAD_METADATA;
+use crate::indicators::microstructure::VOLUME_CLOCKED_EMA_METADATA;
+use crate::indicators::microstructure::VPIN_METADATA;
 use crate::indicators::momentum::ADX_METADATA;
 use crate::indicators::momentum::APO_METADATA;
 use crate::indicators::momentum::AROON_METADATA;
@@ -285,6 +292,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         meta: &ALMA_METADATA,
         struct_name: "Alma",
         source_file: "alma",
+    },
+    RegisteredMetadata {
+        slug: "amihud_illiquidity",
+        meta: &AMIHUD_ILLIQUIDITY_METADATA,
+        struct_name: "AmihudIlliquidity",
+        source_file: "microstructure",
     },
     RegisteredMetadata {
         slug: "am_detector",
@@ -1121,6 +1134,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         source_file: "kinematic_kalman",
     },
     RegisteredMetadata {
+        slug: "kyle_lambda",
+        meta: &KYLE_LAMBDA_METADATA,
+        struct_name: "KyleLambda",
+        source_file: "microstructure",
+    },
+    RegisteredMetadata {
         slug: "laguerre_filter",
         meta: &LAGUERRE_FILTER_METADATA,
         struct_name: "LaguerreFilter",
@@ -1205,6 +1224,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         source_file: "momentum",
     },
     RegisteredMetadata {
+        slug: "microprice",
+        meta: &MICROPRICE_METADATA,
+        struct_name: "Microprice",
+        source_file: "microstructure",
+    },
+    RegisteredMetadata {
         slug: "mom",
         meta: &MOM_METADATA,
         struct_name: "",
@@ -1263,6 +1288,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         meta: &ORDER_BLOCK_METADATA,
         struct_name: "OrderBlock",
         source_file: "smc",
+    },
+    RegisteredMetadata {
+        slug: "order_flow_imbalance",
+        meta: &ORDER_FLOW_IMBALANCE_METADATA,
+        struct_name: "OrderFlowImbalance",
+        source_file: "microstructure",
     },
     RegisteredMetadata {
         slug: "pairs_rotation",
@@ -1365,6 +1396,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         meta: &ROGERS_SATCHELL_VOL_METADATA,
         struct_name: "RogersSatchellVol",
         source_file: "volatility_estimators",
+    },
+    RegisteredMetadata {
+        slug: "roll_spread",
+        meta: &ROLL_SPREAD_METADATA,
+        struct_name: "RollSpread",
+        source_file: "microstructure",
     },
     RegisteredMetadata {
         slug: "roofing_filter",
@@ -1583,6 +1620,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         source_file: "usi",
     },
     RegisteredMetadata {
+        slug: "volume_clocked_ema",
+        meta: &VOLUME_CLOCKED_EMA_METADATA,
+        struct_name: "VolumeClockedEma",
+        source_file: "microstructure",
+    },
+    RegisteredMetadata {
         slug: "volume_profile",
         meta: &VOLUME_PROFILE_METADATA,
         struct_name: "VolumeProfile",
@@ -1599,6 +1642,12 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         meta: &VOSS_PREDICTOR_METADATA,
         struct_name: "VossPredictor",
         source_file: "voss_predictor",
+    },
+    RegisteredMetadata {
+        slug: "vpin",
+        meta: &VPIN_METADATA,
+        struct_name: "Vpin",
+        source_file: "microstructure",
     },
     RegisteredMetadata {
         slug: "vpn",
@@ -1670,6 +1719,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &AD_METADATA,
     &ALLIGATOR_METADATA,
     &ALMA_METADATA,
+    &AMIHUD_ILLIQUIDITY_METADATA,
     &AM_DETECTOR_METADATA,
     &APO_METADATA,
     &AROON_METADATA,
@@ -1809,6 +1859,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &KAMA_METADATA,
     &KELTNER_METADATA,
     &KINEMATIC_KALMAN_METADATA,
+    &KYLE_LAMBDA_METADATA,
     &LAGUERRE_FILTER_METADATA,
     &LAGUERRE_OSCILLATOR_METADATA,
     &LAGUERRE_RSI_METADATA,
@@ -1823,6 +1874,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &MEDPRICE_METADATA,
     &MESA_STOCHASTIC_METADATA,
     &MFI_METADATA,
+    &MICROPRICE_METADATA,
     &MOM_METADATA,
     &MY_RSI_METADATA,
     &NATR_METADATA,
@@ -1833,6 +1885,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &ONE_EURO_FILTER_METADATA,
     &ORB_METADATA,
     &ORDER_BLOCK_METADATA,
+    &ORDER_FLOW_IMBALANCE_METADATA,
     &PAIRS_ROTATION_METADATA,
     &PARKINSON_VOL_METADATA,
     &PERCENT_RANK_METADATA,
@@ -1850,6 +1903,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &ROCKET_RSI_METADATA,
     &ROC_METADATA,
     &ROGERS_SATCHELL_VOL_METADATA,
+    &ROLL_SPREAD_METADATA,
     &ROOFING_FILTER_METADATA,
     &RSIH_METADATA,
     &RSI_METADATA,
@@ -1886,9 +1940,11 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &UNDERSAMPLED_DOUBLE_MA_METADATA,
     &UNIVERSAL_OSCILLATOR_METADATA,
     &USI_METADATA,
+    &VOLUME_CLOCKED_EMA_METADATA,
     &VOLUME_PROFILE_METADATA,
     &VORTEX_METADATA,
     &VOSS_PREDICTOR_METADATA,
+    &VPIN_METADATA,
     &VPN_METADATA,
     &VWAP_METADATA,
     &WAVETREND_METADATA,
@@ -1901,4 +1957,4 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &ZSCORE_METADATA,
 ];
 
-pub const METADATA_COUNT: usize = 235;
+pub const METADATA_COUNT: usize = 242;

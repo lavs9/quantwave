@@ -15,6 +15,7 @@ class ta:
     alligator: Any
     alma: Any
     am_detector: Any
+    amihud_illiquidity: Any
     apo: Any
     aroon: Any
     atr: Any
@@ -153,6 +154,7 @@ class ta:
     kama: Any
     keltner: Any
     kinematic_kalman: Any
+    kyle_lambda: Any
     laguerre_filter: Any
     laguerre_oscillator: Any
     laguerre_rsi: Any
@@ -167,6 +169,7 @@ class ta:
     medprice: Any
     mesa_stochastic: Any
     mfi: Any
+    microprice: Any
     mom: Any
     my_rsi: Any
     natr: Any
@@ -177,6 +180,7 @@ class ta:
     one_euro_filter: Any
     orb: Any
     order_block: Any
+    order_flow_imbalance: Any
     pairs_rotation: Any
     parkinson_vol: Any
     percent_rank: Any
@@ -194,6 +198,7 @@ class ta:
     roc: Any
     rocket_rsi: Any
     rogers_satchell_vol: Any
+    roll_spread: Any
     roofing_filter: Any
     rsi: Any
     rsih: Any
@@ -230,9 +235,11 @@ class ta:
     undersampled_double_ma: Any
     universal_oscillator: Any
     usi: Any
+    volume_clocked_ema: Any
     volume_profile: Any
     vortex: Any
     voss_predictor: Any
+    vpin: Any
     vpn: Any
     vwap: Any
     wavetrend: Any

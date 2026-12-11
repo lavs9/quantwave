@@ -1,9 +1,17 @@
 {
-  "indicator_count": 235,
+  "indicator_count": 242,
   "parity_proptest_count": 230,
   "exemption_count": 7,
-  "gap_count": 0,
-  "gaps": [],
+  "gap_count": 7,
+  "gaps": [
+    "amihud_illiquidity",
+    "kyle_lambda",
+    "microprice",
+    "order_flow_imbalance",
+    "roll_spread",
+    "volume_clocked_ema",
+    "vpin"
+  ],
   "indicators": [
     {
       "slug": "adaptive_ema",
@@ -52,6 +60,14 @@
       "exempt": false,
       "gold_gap": null,
       "status": "ok"
+    },
+    {
+      "slug": "amihud_illiquidity",
+      "source_file": "microstructure",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
     },
     {
       "slug": "am_detector",
@@ -1166,6 +1182,14 @@
       "status": "ok"
     },
     {
+      "slug": "kyle_lambda",
+      "source_file": "microstructure",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
+    },
+    {
       "slug": "laguerre_filter",
       "source_file": "laguerre_filter",
       "parity_proptest": "quantwave-core/src/indicators/laguerre_filter.rs",
@@ -1278,6 +1302,14 @@
       "status": "ok"
     },
     {
+      "slug": "microprice",
+      "source_file": "microstructure",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
+    },
+    {
       "slug": "mom",
       "source_file": "momentum",
       "parity_proptest": "quantwave-core/tests/test_missing_talib_parity.rs",
@@ -1356,6 +1388,14 @@
       "exempt": false,
       "gold_gap": null,
       "status": "ok"
+    },
+    {
+      "slug": "order_flow_imbalance",
+      "source_file": "microstructure",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
     },
     {
       "slug": "pairs_rotation",
@@ -1492,6 +1532,14 @@
       "exempt": false,
       "gold_gap": null,
       "status": "ok"
+    },
+    {
+      "slug": "roll_spread",
+      "source_file": "microstructure",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
     },
     {
       "slug": "roofing_filter",
@@ -1782,6 +1830,14 @@
       "status": "ok"
     },
     {
+      "slug": "volume_clocked_ema",
+      "source_file": "microstructure",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
+    },
+    {
       "slug": "volume_profile",
       "source_file": "volume_profile",
       "parity_proptest": "quantwave-core/src/indicators/volume_profile.rs",
@@ -1804,6 +1860,14 @@
       "exempt": false,
       "gold_gap": null,
       "status": "ok"
+    },
+    {
+      "slug": "vpin",
+      "source_file": "microstructure",
+      "parity_proptest": null,
+      "exempt": false,
+      "gold_gap": null,
+      "status": "gap"
     },
     {
       "slug": "vpn",

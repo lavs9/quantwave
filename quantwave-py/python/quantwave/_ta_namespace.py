@@ -614,6 +614,44 @@ Boundary Conditions & Error Behavior:
         if isinstance(close, str): close = pl.col(close)
         return register_plugin_function(args=[self._expr, high, low, close], plugin_path=Path(__file__).parent, function_name="yang_zhang_vol", is_elementwise=False, kwargs={"timeperiod": timeperiod})
 
+    def vpin(self, volume: Union[str, pl.Expr], bucket_size: float = 1000.0, n_buckets: int = 50) -> pl.Expr:
+        """Volume-Synchronized Probability of Informed Trading (VPIN). Note: self must be close."""
+        if isinstance(volume, str): volume = pl.col(volume)
+        return register_plugin_function(args=[self._expr, volume], plugin_path=Path(__file__).parent, function_name="vpin", is_elementwise=False, kwargs={"bucket_size": float(bucket_size), "n_buckets": n_buckets})
+
+    def amihud_illiquidity(self, volume: Union[str, pl.Expr], timeperiod: int = 20) -> pl.Expr:
+        """Amihud (2002) illiquidity ratio |R_t| / (P_t * V_t). Note: self must be close."""
+        if isinstance(volume, str): volume = pl.col(volume)
+        return register_plugin_function(args=[self._expr, volume], plugin_path=Path(__file__).parent, function_name="amihud_illiquidity", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def roll_spread(self, timeperiod: int = 20) -> pl.Expr:
+        """Roll (1984) effective bid-ask spread estimator. Note: self must be close."""
+        return register_plugin_function(args=[self._expr], plugin_path=Path(__file__).parent, function_name="roll_spread", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def kyle_lambda(self, volume: Union[str, pl.Expr], timeperiod: int = 20) -> pl.Expr:
+        """Kyle (1985) rolling price-impact slope. Note: self must be close."""
+        if isinstance(volume, str): volume = pl.col(volume)
+        return register_plugin_function(args=[self._expr, volume], plugin_path=Path(__file__).parent, function_name="kyle_lambda", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def microprice(self, ask_price: Union[str, pl.Expr], bid_size: Union[str, pl.Expr], ask_size: Union[str, pl.Expr]) -> pl.Expr:
+        """Volume-weighted bid-ask microprice. Note: self must be bid_price."""
+        if isinstance(ask_price, str): ask_price = pl.col(ask_price)
+        if isinstance(bid_size, str): bid_size = pl.col(bid_size)
+        if isinstance(ask_size, str): ask_size = pl.col(ask_size)
+        return register_plugin_function(args=[self._expr, ask_price, bid_size, ask_size], plugin_path=Path(__file__).parent, function_name="microprice", is_elementwise=True)
+
+    def order_flow_imbalance(self, ask_price: Union[str, pl.Expr], bid_size: Union[str, pl.Expr], ask_size: Union[str, pl.Expr], timeperiod: int = 10) -> pl.Expr:
+        """Cont-Kukanov-Stoikov (2014) Level-1 Order Flow Imbalance. Note: self must be bid_price."""
+        if isinstance(ask_price, str): ask_price = pl.col(ask_price)
+        if isinstance(bid_size, str): bid_size = pl.col(bid_size)
+        if isinstance(ask_size, str): ask_size = pl.col(ask_size)
+        return register_plugin_function(args=[self._expr, ask_price, bid_size, ask_size], plugin_path=Path(__file__).parent, function_name="order_flow_imbalance", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
+    def volume_clocked_ema(self, volume: Union[str, pl.Expr], timeperiod: int = 20) -> pl.Expr:
+        """Volume-clocked Exponential Moving Average. Note: self must be close."""
+        if isinstance(volume, str): volume = pl.col(volume)
+        return register_plugin_function(args=[self._expr, volume], plugin_path=Path(__file__).parent, function_name="volume_clocked_ema", is_elementwise=False, kwargs={"timeperiod": timeperiod})
+
     def t3(self, timeperiod: int = 5, vfactor: float = 0.7) -> pl.Expr:
         """Triple Exponential Moving Average (T3).
 
