@@ -758,81 +758,91 @@ mod tests {
         assert_relative_eq!(a, b, epsilon = 1e-12, max_relative = 1e-12);
     }
 
+    fn assert_parity<T: Copy, I: Next<T, Output = f64>>(mut stream: I, mut batch: I, inputs: &[T]) {
+        let batch_out: Vec<f64> = inputs.iter().map(|&x| batch.next(x)).collect();
+        for (&inp, &exp) in inputs.iter().zip(batch_out.iter()) {
+            check_nan_eq(stream.next(inp), exp);
+        }
+    }
+
     proptest! {
         #[test]
-        fn test_microstructure_streaming_batch_parity(
-            period in 2usize..25,
-            n_bars in 30usize..120,
-            closes in prop::collection::vec(10.0f64..500.0, 120),
-            volumes in prop::collection::vec(1.0f64..10000.0, 120),
-            spreads in prop::collection::vec(0.01f64..2.0, 120),
-            bid_sizes in prop::collection::vec(1.0f64..500.0, 120),
-            ask_sizes in prop::collection::vec(1.0f64..500.0, 120),
+        fn test_vpin_parity(
+            n_buckets in 2usize..20,
+            closes in prop::collection::vec(10.0f64..500.0, 30..100),
+            volumes in prop::collection::vec(1.0f64..10000.0, 100),
         ) {
-            let len = n_bars;
+            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
+            assert_parity(Vpin::new(500.0, n_buckets), Vpin::new(500.0, n_buckets), &inputs);
+        }
 
-            let mut vpin_s = Vpin::new(500.0, period);
-            let mut vpin_b = Vpin::new(500.0, period);
+        #[test]
+        fn test_amihud_illiquidity_parity(
+            period in 2usize..25,
+            closes in prop::collection::vec(10.0f64..500.0, 30..100),
+            volumes in prop::collection::vec(1.0f64..10000.0, 100),
+        ) {
+            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
+            assert_parity(AmihudIlliquidity::new(period), AmihudIlliquidity::new(period), &inputs);
+        }
 
-            let mut amihud_s = AmihudIlliquidity::new(period);
-            let mut amihud_b = AmihudIlliquidity::new(period);
+        #[test]
+        fn test_roll_spread_parity(
+            period in 2usize..25,
+            closes in prop::collection::vec(10.0f64..500.0, 30..100),
+        ) {
+            assert_parity(RollSpread::new(period), RollSpread::new(period), &closes);
+        }
 
-            let mut roll_s = RollSpread::new(period);
-            let mut roll_b = RollSpread::new(period);
+        #[test]
+        fn test_kyle_lambda_parity(
+            period in 2usize..25,
+            closes in prop::collection::vec(10.0f64..500.0, 30..100),
+            volumes in prop::collection::vec(1.0f64..10000.0, 100),
+        ) {
+            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
+            assert_parity(KyleLambda::new(period), KyleLambda::new(period), &inputs);
+        }
 
-            let mut kyle_s = KyleLambda::new(period);
-            let mut kyle_b = KyleLambda::new(period);
+        #[test]
+        fn test_microprice_parity(
+            closes in prop::collection::vec(10.0f64..500.0, 30..100),
+            spreads in prop::collection::vec(0.01f64..2.0, 100),
+            bid_sizes in prop::collection::vec(1.0f64..500.0, 100),
+            ask_sizes in prop::collection::vec(1.0f64..500.0, 100),
+        ) {
+            let inputs: Vec<(f64, f64, f64, f64)> = closes
+                .iter()
+                .enumerate()
+                .map(|(i, &c)| (c - 0.5 * spreads[i], c + 0.5 * spreads[i], bid_sizes[i], ask_sizes[i]))
+                .collect();
+            assert_parity(Microprice::new(), Microprice::new(), &inputs);
+        }
 
-            let mut mp_s = Microprice::new();
-            let mut mp_b = Microprice::new();
+        #[test]
+        fn test_order_flow_imbalance_parity(
+            period in 1usize..20,
+            closes in prop::collection::vec(10.0f64..500.0, 30..100),
+            spreads in prop::collection::vec(0.01f64..2.0, 100),
+            bid_sizes in prop::collection::vec(1.0f64..500.0, 100),
+            ask_sizes in prop::collection::vec(1.0f64..500.0, 100),
+        ) {
+            let inputs: Vec<(f64, f64, f64, f64)> = closes
+                .iter()
+                .enumerate()
+                .map(|(i, &c)| (c - 0.5 * spreads[i], c + 0.5 * spreads[i], bid_sizes[i], ask_sizes[i]))
+                .collect();
+            assert_parity(OrderFlowImbalance::new(period), OrderFlowImbalance::new(period), &inputs);
+        }
 
-            let mut ofi_s = OrderFlowImbalance::new(period);
-            let mut ofi_b = OrderFlowImbalance::new(period);
-
-            let mut vc_s = VolumeClockedEma::new(period);
-            let mut vc_b = VolumeClockedEma::new(period);
-
-            let mut b_vpin = Vec::with_capacity(len);
-            let mut b_amihud = Vec::with_capacity(len);
-            let mut b_roll = Vec::with_capacity(len);
-            let mut b_kyle = Vec::with_capacity(len);
-            let mut b_mp = Vec::with_capacity(len);
-            let mut b_ofi = Vec::with_capacity(len);
-            let mut b_vc = Vec::with_capacity(len);
-
-            for i in 0..len {
-                let c = closes[i];
-                let v = volumes[i];
-                let bid = c - 0.5 * spreads[i];
-                let ask = c + 0.5 * spreads[i];
-                let qb = bid_sizes[i];
-                let qa = ask_sizes[i];
-
-                b_vpin.push(vpin_b.next((c, v)));
-                b_amihud.push(amihud_b.next((c, v)));
-                b_roll.push(roll_b.next(c));
-                b_kyle.push(kyle_b.next((c, v)));
-                b_mp.push(mp_b.next((bid, ask, qb, qa)));
-                b_ofi.push(ofi_b.next((bid, ask, qb, qa)));
-                b_vc.push(vc_b.next((c, v)));
-            }
-
-            for i in 0..len {
-                let c = closes[i];
-                let v = volumes[i];
-                let bid = c - 0.5 * spreads[i];
-                let ask = c + 0.5 * spreads[i];
-                let qb = bid_sizes[i];
-                let qa = ask_sizes[i];
-
-                check_nan_eq(vpin_s.next((c, v)), b_vpin[i]);
-                check_nan_eq(amihud_s.next((c, v)), b_amihud[i]);
-                check_nan_eq(roll_s.next(c), b_roll[i]);
-                check_nan_eq(kyle_s.next((c, v)), b_kyle[i]);
-                check_nan_eq(mp_s.next((bid, ask, qb, qa)), b_mp[i]);
-                check_nan_eq(ofi_s.next((bid, ask, qb, qa)), b_ofi[i]);
-                check_nan_eq(vc_s.next((c, v)), b_vc[i]);
-            }
+        #[test]
+        fn test_volume_clocked_ema_parity(
+            period in 2usize..25,
+            closes in prop::collection::vec(10.0f64..500.0, 30..100),
+            volumes in prop::collection::vec(1.0f64..10000.0, 100),
+        ) {
+            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
+            assert_parity(VolumeClockedEma::new(period), VolumeClockedEma::new(period), &inputs);
         }
     }
 }
