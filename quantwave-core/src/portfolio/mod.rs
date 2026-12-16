@@ -23,11 +23,13 @@
 
 mod covariance;
 mod hrp;
+mod kelly;
 mod optimizers;
 mod projection;
 
 pub use covariance::{ewma_cov, ledoit_wolf_cov, sample_cov};
 pub use hrp::{HrpInputKind, hrp};
+pub use kelly::{KellyConfig, KellyResult, kelly_portfolio, kelly_scenarios};
 pub use optimizers::{max_sharpe, min_variance, risk_parity};
 pub use projection::{PortfolioConstraint, apply_bounds_and_budget};
 

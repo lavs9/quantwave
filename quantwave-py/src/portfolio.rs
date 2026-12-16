@@ -18,6 +18,7 @@
 use nalgebra::{DMatrix, DVector};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 use quantwave_core::portfolio::{self, PortfolioError};
 
 fn map_err(e: PortfolioError) -> PyErr {
@@ -131,6 +132,114 @@ fn hrp(
     Ok(vector_to_vec(&w))
 }
 
+fn kelly_result_to_dict<'py>(
+    py: Python<'py>,
+    res: &portfolio::KellyResult,
+) -> PyResult<Bound<'py, PyDict>> {
+    let dict = PyDict::new(py);
+    dict.set_item("weights", vector_to_vec(&res.weights))?;
+    dict.set_item("expected_growth_rate", res.expected_growth_rate)?;
+    dict.set_item("expected_return", res.expected_return)?;
+    dict.set_item("portfolio_volatility", res.portfolio_volatility)?;
+    dict.set_item("gross_leverage", res.gross_leverage)?;
+    dict.set_item("implied_drawdown_prob", res.implied_drawdown_prob)?;
+    dict.set_item("iterations", res.iterations)?;
+    Ok(dict)
+}
+
+/// Quadratic (Gaussian) Risk-Constrained Kelly portfolio optimization (Boyd et al.).
+#[pyfunction]
+#[pyo3(signature = (
+    mean,
+    cov,
+    risk_free_rate=0.0,
+    kelly_fraction=1.0,
+    max_leverage=1.0,
+    long_only=true,
+    max_drawdown=None,
+    drawdown_prob=0.05,
+    bounds=None,
+    max_iter=500,
+    tol=1e-9
+))]
+#[allow(clippy::too_many_arguments)]
+fn kelly_portfolio<'py>(
+    py: Python<'py>,
+    mean: Vec<f64>,
+    cov: Vec<Vec<f64>>,
+    risk_free_rate: f64,
+    kelly_fraction: f64,
+    max_leverage: f64,
+    long_only: bool,
+    max_drawdown: Option<f64>,
+    drawdown_prob: f64,
+    bounds: Option<Vec<(f64, f64)>>,
+    max_iter: usize,
+    tol: f64,
+) -> PyResult<Bound<'py, PyDict>> {
+    let c = matrix_from_rows(&cov)?;
+    let m = DVector::from_vec(mean);
+    let cfg = portfolio::KellyConfig {
+        risk_free_rate,
+        kelly_fraction,
+        max_leverage,
+        long_only,
+        max_drawdown,
+        drawdown_prob,
+        max_iter,
+        tol,
+    };
+    let res = py
+        .allow_threads(|| portfolio::kelly_portfolio(&m, &c, &cfg, bounds.as_deref()))
+        .map_err(map_err)?;
+    kelly_result_to_dict(py, &res)
+}
+
+/// Exact scenario-based Risk-Constrained Kelly portfolio optimization (Boyd et al.).
+#[pyfunction]
+#[pyo3(signature = (
+    returns,
+    risk_free_rate=0.0,
+    kelly_fraction=1.0,
+    max_leverage=1.0,
+    long_only=true,
+    max_drawdown=None,
+    drawdown_prob=0.05,
+    bounds=None,
+    max_iter=500,
+    tol=1e-9
+))]
+#[allow(clippy::too_many_arguments)]
+fn kelly_scenarios<'py>(
+    py: Python<'py>,
+    returns: Vec<Vec<f64>>,
+    risk_free_rate: f64,
+    kelly_fraction: f64,
+    max_leverage: f64,
+    long_only: bool,
+    max_drawdown: Option<f64>,
+    drawdown_prob: f64,
+    bounds: Option<Vec<(f64, f64)>>,
+    max_iter: usize,
+    tol: f64,
+) -> PyResult<Bound<'py, PyDict>> {
+    let r = matrix_from_rows(&returns)?;
+    let cfg = portfolio::KellyConfig {
+        risk_free_rate,
+        kelly_fraction,
+        max_leverage,
+        long_only,
+        max_drawdown,
+        drawdown_prob,
+        max_iter,
+        tol,
+    };
+    let res = py
+        .allow_threads(|| portfolio::kelly_scenarios(&r, &cfg, bounds.as_deref()))
+        .map_err(map_err)?;
+    kelly_result_to_dict(py, &res)
+}
+
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sample_cov, m)?)?;
     m.add_function(wrap_pyfunction!(ewma_cov, m)?)?;
@@ -139,5 +248,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(max_sharpe, m)?)?;
     m.add_function(wrap_pyfunction!(risk_parity, m)?)?;
     m.add_function(wrap_pyfunction!(hrp, m)?)?;
+    m.add_function(wrap_pyfunction!(kelly_portfolio, m)?)?;
+    m.add_function(wrap_pyfunction!(kelly_scenarios, m)?)?;
     Ok(())
 }
