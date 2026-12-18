@@ -104,14 +104,86 @@ mod tests {
         }
     }
 
-    fn ttm_batch(
-        data: Vec<(f64, f64, f64)>,
+    fn ttm_squeeze_reference(
+        data: &[(f64, f64, f64)],
         period: usize,
         multiplier_bb: f64,
         multiplier_kc: f64,
-    ) -> Vec<f64> {
-        let mut ttm = TTMSqueeze::new(period, multiplier_bb, multiplier_kc);
-        data.into_iter().map(|x| ttm.next(x).0).collect()
+    ) -> Vec<(f64, bool)> {
+        let mut out = Vec::with_capacity(data.len());
+        let mut momentum_bases = Vec::with_capacity(data.len());
+        let mut prev_close: Option<f64> = None;
+        let mut atr = 0.0;
+        let alpha = 2.0 / (period as f64 + 1.0);
+
+        for (i, &(high, low, close)) in data.iter().enumerate() {
+            let start = (i + 1).saturating_sub(period);
+            let window = &data[start..=i];
+            let n = window.len() as f64;
+
+            let sma = window.iter().map(|x| x.2).sum::<f64>() / n;
+            let var = window
+                .iter()
+                .map(|x| {
+                    let d = x.2 - sma;
+                    d * d
+                })
+                .sum::<f64>()
+                / n;
+            let stdev = var.sqrt();
+
+            let tr = match prev_close {
+                None => high - low,
+                Some(pc) => (high - low).max((high - pc).abs()).max((low - pc).abs()),
+            };
+            atr = if prev_close.is_none() {
+                tr
+            } else {
+                alpha * tr + (1.0 - alpha) * atr
+            };
+            prev_close = Some(close);
+
+            let mut hh = f64::NEG_INFINITY;
+            let mut ll = f64::INFINITY;
+            for &(h, l, _) in window {
+                hh = hh.max(h);
+                ll = ll.min(l);
+            }
+            let donchian_mid = 0.5 * (hh + ll);
+
+            let bb_upper = sma + multiplier_bb * stdev;
+            let bb_lower = sma - multiplier_bb * stdev;
+            let kc_upper = sma + multiplier_kc * atr;
+            let kc_lower = sma - multiplier_kc * atr;
+            let is_squeezed = bb_upper < kc_upper && bb_lower > kc_lower;
+
+            let momentum_base = close - (donchian_mid + sma) / 2.0;
+            momentum_bases.push(momentum_base);
+
+            let m_window = &momentum_bases[start..=i];
+            let mn = m_window.len() as f64;
+            let mut sum_x = 0.0;
+            let mut sum_x2 = 0.0;
+            let mut sum_y = 0.0;
+            let mut sum_xy = 0.0;
+            for (idx, &y) in m_window.iter().enumerate() {
+                let x = idx as f64;
+                sum_x += x;
+                sum_x2 += x * x;
+                sum_y += y;
+                sum_xy += x * y;
+            }
+            let denom = mn * sum_x2 - sum_x * sum_x;
+            let hist = if denom == 0.0 {
+                momentum_base
+            } else {
+                let slope = (mn * sum_xy - sum_x * sum_y) / denom;
+                let intercept = (sum_y - slope * sum_x) / mn;
+                slope * (mn - 1.0) + intercept
+            };
+            out.push((hist, is_squeezed));
+        }
+        out
     }
 
     /// quantwave-qkft blast radius: TTM Squeeze's Bollinger leg is a
@@ -164,13 +236,14 @@ mod tests {
             let mut ttm = TTMSqueeze::new(period, m_bb, m_kc);
             let mut streaming_results = Vec::with_capacity(adj_input.len());
             for &val in &adj_input {
-                streaming_results.push(ttm.next(val).0);
+                streaming_results.push(ttm.next(val));
             }
 
-            let batch_results = ttm_batch(adj_input, period, m_bb, m_kc);
+            let ref_results = ttm_squeeze_reference(&adj_input, period, m_bb, m_kc);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-6);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-6);
+                assert_eq!(s.1, r.1);
             }
         }
     }

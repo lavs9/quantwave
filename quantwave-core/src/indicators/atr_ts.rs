@@ -107,36 +107,81 @@ mod tests {
         }
     }
 
-    fn atr_ts_batch(data: Vec<(f64, f64, f64)>, period: usize, multiplier: f64) -> Vec<(f64, i8)> {
-        let mut atr_ts = ATRTrailingStop::new(period, multiplier);
-        data.into_iter().map(|x| atr_ts.next(x)).collect()
+    fn atr_ts_reference(
+        data: &[(f64, f64, f64)],
+        period: usize,
+        multiplier: f64,
+    ) -> Vec<(f64, i8)> {
+        let alpha = 2.0 / (period as f64 + 1.0);
+        let mut out = Vec::with_capacity(data.len());
+        let mut prev_close: Option<f64> = None;
+        let mut prev_atr: Option<f64> = None;
+        let mut prev_stop: Option<f64> = None;
+        let mut dir: i8 = 1;
+
+        for &(high, low, close) in data {
+            let tr = match prev_close {
+                Some(pc) => (high - low).max((high - pc).abs()).max((low - pc).abs()),
+                None => high - low,
+            };
+            prev_close = Some(close);
+            let atr = match prev_atr {
+                Some(p) => p + alpha * (tr - p),
+                None => tr,
+            };
+            prev_atr = Some(atr);
+
+            let long_stop = close - multiplier * atr;
+            let short_stop = close + multiplier * atr;
+            let ps = match prev_stop {
+                Some(s) => s,
+                None => {
+                    prev_stop = Some(long_stop);
+                    out.push((long_stop, 1));
+                    continue;
+                }
+            };
+            if dir == 1 {
+                if close < ps {
+                    dir = -1;
+                    prev_stop = Some(short_stop);
+                    out.push((short_stop, -1));
+                } else {
+                    let s = ps.max(long_stop);
+                    prev_stop = Some(s);
+                    out.push((s, 1));
+                }
+            } else if close > ps {
+                dir = 1;
+                prev_stop = Some(long_stop);
+                out.push((long_stop, 1));
+            } else {
+                let s = ps.min(short_stop);
+                prev_stop = Some(s);
+                out.push((s, -1));
+            }
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_atr_ts_parity(input in prop::collection::vec((0.0..100.0, 0.0..100.0, 0.0..100.0), 1..100)) {
+        fn test_atr_ts_parity(input in prop::collection::vec((0.0f64..100.0, 0.0f64..100.0, 0.0f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (h, l, c) in input {
-                let h_f: f64 = h;
-                let l_f: f64 = l;
-                let c_f: f64 = c;
-                let high = h_f.max(l_f).max(c_f);
-                let low = l_f.min(h_f).min(c_f);
-                adj_input.push((high, low, c_f));
+                let high = h.max(l).max(c);
+                let low = l.min(h).min(c);
+                adj_input.push((high, low, c));
             }
 
             let period = 14;
             let multiplier = 2.5;
             let mut atr_ts = ATRTrailingStop::new(period, multiplier);
-            let mut streaming_results = Vec::with_capacity(adj_input.len());
-            for &val in &adj_input {
-                streaming_results.push(atr_ts.next(val));
-            }
+            let streaming_results: Vec<(f64, i8)> = adj_input.iter().map(|&v| atr_ts.next(v)).collect();
+            let ref_results = atr_ts_reference(&adj_input, period, multiplier);
 
-            let batch_results = atr_ts_batch(adj_input, period, multiplier);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
                 assert_eq!(s.1, b.1);
             }
         }

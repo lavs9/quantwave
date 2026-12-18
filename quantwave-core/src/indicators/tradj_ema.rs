@@ -97,42 +97,64 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    fn tradj_ema_batch(
-        data: Vec<(f64, f64, f64)>,
+    fn tradj_ema_reference(
+        data: &[(f64, f64, f64)],
         period: usize,
         pds: usize,
         mltp: f64,
     ) -> Vec<f64> {
-        let mut ema = TRAdjEMA::new(period, pds, mltp);
-        data.into_iter().map(|x| ema.next(x)).collect()
+        let mltp1 = 2.0 / (period as f64 + 1.0);
+        let mut trs = Vec::with_capacity(data.len());
+        let mut prev_close: Option<f64> = None;
+        let mut prev_ema: Option<f64> = None;
+        let mut out = Vec::with_capacity(data.len());
+
+        for &(high, low, close) in data {
+            let th = prev_close.map_or(high, |pc| pc.max(high));
+            let tl = prev_close.map_or(low, |pc| pc.min(low));
+            prev_close = Some(close);
+            let tr = (th - tl).abs();
+            trs.push(tr);
+
+            let start = trs.len().saturating_sub(pds);
+            let w = &trs[start..];
+            let max_tr = w.iter().copied().fold(f64::MIN, f64::max);
+            let min_tr = w.iter().copied().fold(f64::MAX, f64::min);
+            let tradj = if max_tr - min_tr == 0.0 {
+                0.0
+            } else {
+                (tr - min_tr) / (max_tr - min_tr)
+            };
+            let rate = mltp1 * (1.0 + tradj * mltp);
+            let ema = match prev_ema {
+                Some(p) => p + rate * (close - p),
+                None => close,
+            };
+            prev_ema = Some(ema);
+            out.push(ema);
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_tradj_ema_parity(input in prop::collection::vec((0.0..100.0, 0.0..100.0, 0.0..100.0), 1..100)) {
+        fn test_tradj_ema_parity(input in prop::collection::vec((0.0f64..100.0, 0.0f64..100.0, 0.0f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (h, l, c) in input {
-                let h_f: f64 = h;
-                let l_f: f64 = l;
-                let c_f: f64 = c;
-                let high = h_f.max(l_f).max(c_f);
-                let low = l_f.min(h_f).min(c_f);
-                adj_input.push((high, low, c_f));
+                let high = h.max(l).max(c);
+                let low = l.min(h).min(c);
+                adj_input.push((high, low, c));
             }
 
             let period = 40;
             let pds = 40;
             let mltp = 10.0;
             let mut ema = TRAdjEMA::new(period, pds, mltp);
-            let mut streaming_results = Vec::with_capacity(adj_input.len());
-            for &val in &adj_input {
-                streaming_results.push(ema.next(val));
-            }
+            let streaming_results: Vec<f64> = adj_input.iter().map(|&v| ema.next(v)).collect();
+            let ref_results = tradj_ema_reference(&adj_input, period, pds, mltp);
 
-            let batch_results = tradj_ema_batch(adj_input, period, pds, mltp);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
             }
         }
     }

@@ -135,31 +135,73 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    fn frama_batch(data: &[(f64, f64, f64)], length: usize) -> Vec<f64> {
-        let mut indicator = FRAMA::new(length);
-        data.iter().map(|&x| indicator.next(x)).collect()
+    fn frama_reference(data: &[(f64, f64, f64)], length: usize) -> Vec<f64> {
+        let len = if !length.is_multiple_of(2) {
+            length + 1
+        } else {
+            length
+        }
+        .max(2);
+        let half = len / 2;
+        let mut out = Vec::with_capacity(data.len());
+        let mut filt = 0.0;
+        let mut init = false;
+
+        for t in 0..data.len() {
+            let price = data[t].2;
+            if t + 1 < len {
+                filt = price;
+                out.push(filt);
+                continue;
+            }
+            let w = &data[t + 1 - len..=t];
+            // Recent half (indices half..len in chronological w) vs older half (0..half)
+            let hh1 = w[half..].iter().map(|x| x.0).fold(f64::MIN, f64::max);
+            let ll1 = w[half..].iter().map(|x| x.1).fold(f64::MAX, f64::min);
+            let n1 = (hh1 - ll1) / half as f64;
+
+            let hh2 = w[..half].iter().map(|x| x.0).fold(f64::MIN, f64::max);
+            let ll2 = w[..half].iter().map(|x| x.1).fold(f64::MAX, f64::min);
+            let n2 = (hh2 - ll2) / half as f64;
+
+            let hh3 = w.iter().map(|x| x.0).fold(f64::MIN, f64::max);
+            let ll3 = w.iter().map(|x| x.1).fold(f64::MAX, f64::min);
+            let n3 = (hh3 - ll3) / len as f64;
+
+            let dimen = if n1 > 0.0 && n2 > 0.0 && n3 > 0.0 {
+                ((n1 + n2).ln() - n3.ln()) / std::f64::consts::LN_2
+            } else {
+                1.0
+            };
+            let alpha = (-4.6 * (dimen - 1.0)).exp().clamp(0.01, 1.0);
+            if !init {
+                filt = price;
+                init = true;
+            } else {
+                filt = alpha * price + (1.0 - alpha) * filt;
+            }
+            out.push(filt);
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_frama_parity(input in prop::collection::vec((0.1..100.0, 0.1..100.0, 0.1..100.0), 1..100)) {
-            // Adjust input so High >= Low
+        fn test_frama_parity(input in prop::collection::vec((0.1f64..100.0, 0.1f64..100.0, 0.1f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (h, l, p) in input {
-                let h_f64: f64 = h;
-                let l_f64: f64 = l;
-                let high = h_f64.max(l_f64);
-                let low = h_f64.min(l_f64);
+                let high = h.max(l);
+                let low = h.min(l);
                 adj_input.push((high, low, p));
             }
 
             let length = 16;
             let mut streaming_ind = FRAMA::new(length);
             let streaming_results: Vec<f64> = adj_input.iter().map(|&x| streaming_ind.next(x)).collect();
-            let batch_results = frama_batch(&adj_input, length);
+            let ref_results = frama_reference(&adj_input, length);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(*s, *b, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(*s, *b, epsilon = 1e-10);
             }
         }
     }

@@ -200,9 +200,98 @@ mod tests {
         }
     }
 
-    fn mama_batch(data: Vec<f64>, fast: f64, slow: f64) -> Vec<(f64, f64)> {
-        let mut mama = MAMA::new(fast, slow);
-        data.into_iter().map(|x| mama.next(x)).collect()
+    fn hilbert(buf: &[f64; 7], period_prev: f64) -> f64 {
+        (0.0962 * buf[0] + 0.5769 * buf[2] - 0.5769 * buf[4] - 0.0962 * buf[6])
+            * (0.075 * period_prev + 0.54)
+    }
+
+    fn shift_push<const N: usize>(buf: &mut [f64; N], val: f64) {
+        buf.rotate_right(1);
+        buf[0] = val;
+    }
+
+    fn mama_reference(data: &[f64], fast: f64, slow: f64) -> Vec<(f64, f64)> {
+        let mut p_hist = [0.0; 4];
+        let mut s_hist = [0.0; 7];
+        let mut d_hist = [0.0; 7];
+        let mut i1_hist = [0.0; 7];
+        let mut q1_hist = [0.0; 7];
+        let (mut i2_prev, mut q2_prev) = (0.0, 0.0);
+        let (mut re_prev, mut im_prev) = (0.0, 0.0);
+        let mut period_prev = 0.0;
+        let mut smooth_period_prev = 0.0;
+        let mut phase_prev = 0.0;
+        let (mut mama_prev, mut fama_prev) = (0.0, 0.0);
+        let mut count = 0usize;
+        let mut out = Vec::with_capacity(data.len());
+
+        for &price in data {
+            if price.is_nan() {
+                out.push((f64::NAN, f64::NAN));
+                continue;
+            }
+            count += 1;
+            shift_push(&mut p_hist, price);
+            if count < 6 {
+                mama_prev = price;
+                fama_prev = price;
+                out.push((price, price));
+                continue;
+            }
+
+            let smooth = (4.0 * p_hist[0] + 3.0 * p_hist[1] + 2.0 * p_hist[2] + p_hist[3]) / 10.0;
+            shift_push(&mut s_hist, smooth);
+
+            let detrender = hilbert(&s_hist, period_prev);
+            shift_push(&mut d_hist, detrender);
+
+            let q1 = hilbert(&d_hist, period_prev);
+            let i1 = d_hist[3];
+            shift_push(&mut i1_hist, i1);
+            shift_push(&mut q1_hist, q1);
+
+            let ji = hilbert(&i1_hist, period_prev);
+            let jq = hilbert(&q1_hist, period_prev);
+
+            let i2 = 0.2 * (i1 - jq) + 0.8 * i2_prev;
+            let q2 = 0.2 * (q1 + ji) + 0.8 * q2_prev;
+            i2_prev = i2;
+            q2_prev = q2;
+
+            let re = 0.2 * (i2 * i2_prev + q2 * q2_prev) + 0.8 * re_prev;
+            let im = 0.2 * (i2 * q2_prev - q2 * i2_prev) + 0.8 * im_prev;
+            re_prev = re;
+            im_prev = im;
+
+            let mut period = if im != 0.0 && re != 0.0 {
+                360.0 / (im / re).atan().to_degrees()
+            } else {
+                period_prev
+            };
+            period = period
+                .clamp(0.67 * period_prev, 1.5 * period_prev)
+                .clamp(6.0, 50.0);
+            period = 0.2 * period + 0.8 * period_prev;
+            period_prev = period;
+            smooth_period_prev = 0.33 * period + 0.67 * smooth_period_prev;
+            let _ = smooth_period_prev;
+
+            let phase = if i1 != 0.0 {
+                (q1 / i1).atan().to_degrees()
+            } else {
+                0.0
+            };
+            let delta_phase = (phase_prev - phase).max(1.0);
+            phase_prev = phase;
+
+            let alpha = (fast / delta_phase).clamp(slow, fast);
+            let mama = alpha * price + (1.0 - alpha) * mama_prev;
+            let fama = 0.5 * alpha * mama + (1.0 - 0.5 * alpha) * fama_prev;
+            mama_prev = mama;
+            fama_prev = fama;
+            out.push((mama, fama));
+        }
+        out
     }
 
     proptest! {
@@ -212,10 +301,10 @@ mod tests {
             let slow = 0.05;
             let mut mama = MAMA::new(fast, slow);
             let streaming: Vec<_> = input.iter().map(|&x| mama.next(x)).collect();
-            let batch = mama_batch(input, fast, slow);
-            for (s, b) in streaming.iter().zip(batch.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
+            let reference = mama_reference(&input, fast, slow);
+            for (s, r) in streaming.iter().zip(reference.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.1, r.1, epsilon = 1e-6);
             }
         }
     }
