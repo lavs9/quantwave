@@ -44,9 +44,10 @@
 //! recomputation is the intentional price of correctness.
 
 use crate::utils::RingBuffer;
+use serde::{Deserialize, Serialize};
 
 /// Sliding-window accumulator for population mean/variance.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RollingVariance {
     period: usize,
     buf: RingBuffer<f64>,
@@ -193,6 +194,23 @@ impl RollingVariance {
     #[inline]
     pub fn stddev(&self) -> f64 {
         self.variance().sqrt()
+    }
+
+    /// Sample variance (`n - 1` denominator) over the current window, clamped at zero.
+    #[inline]
+    pub fn sample_variance(&self) -> f64 {
+        let n = self.buf.len();
+        if n < 2 {
+            return f64::NAN;
+        }
+        let n_f = n as f64;
+        ((self.sum_d2 - self.sum_d * self.sum_d / n_f) / (n_f - 1.0)).max(0.0)
+    }
+
+    /// Sample standard deviation (`n - 1` denominator) over the current window.
+    #[inline]
+    pub fn sample_stddev(&self) -> f64 {
+        self.sample_variance().sqrt()
     }
 }
 

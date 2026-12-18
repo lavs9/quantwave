@@ -4,6 +4,7 @@
 //! (a one-year window is the usual default). They do not know what the series
 //! is. A column of chain `gextotal` values is one caller.
 
+use crate::indicators::incremental::rolling_variance::RollingVariance;
 use crate::indicators::metadata::{IndicatorMetadata, ParamDef};
 use crate::traits::Next;
 use crate::utils::RingBuffer as VecDeque;
@@ -53,7 +54,8 @@ impl Next<f64> for PercentRank {
 #[derive(Debug, Clone)]
 pub struct Zscore {
     period: usize,
-    buf: VecDeque<f64>,
+    var: RollingVariance,
+    nan_remaining: usize,
 }
 
 impl Zscore {
@@ -61,7 +63,8 @@ impl Zscore {
         let period = period.max(2);
         Self {
             period,
-            buf: VecDeque::with_capacity(period),
+            var: RollingVariance::new(period),
+            nan_remaining: 0,
         }
     }
 }
@@ -69,26 +72,23 @@ impl Zscore {
 impl Next<f64> for Zscore {
     type Output = f64;
 
+    #[inline]
     fn next(&mut self, x: f64) -> Self::Output {
-        self.buf.push_back(x);
-        if self.buf.len() > self.period {
-            self.buf.pop_front();
-        }
-        if self.buf.len() < self.period || self.buf.iter().any(|v| v.is_nan()) {
+        if x.is_nan() {
+            self.nan_remaining = self.period;
+            self.var.push(0.0);
             return f64::NAN;
         }
-        let n = self.buf.len() as f64;
-        let mean = self.buf.iter().sum::<f64>() / n;
-        let mut acc = 0.0;
-        for v in &self.buf {
-            let d = v - mean;
-            acc += d * d;
+        self.nan_remaining = self.nan_remaining.saturating_sub(1);
+        let full = self.var.push(x);
+        if !full || self.nan_remaining > 0 {
+            return f64::NAN;
         }
-        let std = (acc / (n - 1.0)).sqrt();
-        if std == 0.0 {
+        let std = self.var.sample_stddev();
+        if std == 0.0 || !std.is_finite() {
             f64::NAN
         } else {
-            (x - mean) / std
+            (x - self.var.mean()) / std
         }
     }
 }

@@ -126,29 +126,47 @@ fn u8_to_matype(matype: u8) -> MaType {
     MaType::from_u8_or_sma(matype)
 }
 
-#[polars_expr(output_type_func=macd_ext_output)]
-fn macdext(inputs: &[Series], kwargs: MacdExtKwargs) -> PolarsResult<Series> {
-    let s = inputs[0].f64()?;
+fn eval_macd_struct<I: Next<f64, Output = (f64, f64, f64)>>(
+    s: &Series,
+    out_name: &str,
+    mut indicator: I,
+) -> PolarsResult<Series> {
+    let ca = s.f64()?;
+    let len = ca.len();
+    if let Ok(slice) = ca.cont_slice() {
+        let mut macd_vec = Vec::with_capacity(len);
+        let mut signal_vec = Vec::with_capacity(len);
+        let mut hist_vec = Vec::with_capacity(len);
+        for &v in slice {
+            if v.is_nan() {
+                macd_vec.push(f64::NAN);
+                signal_vec.push(f64::NAN);
+                hist_vec.push(f64::NAN);
+            } else {
+                let (m, sig, h) = indicator.next(v);
+                macd_vec.push(m);
+                signal_vec.push(sig);
+                hist_vec.push(h);
+            }
+        }
+        let series_vec = [
+            Float64Chunked::from_vec("macd".into(), macd_vec).into_series(),
+            Float64Chunked::from_vec("signal".into(), signal_vec).into_series(),
+            Float64Chunked::from_vec("hist".into(), hist_vec).into_series(),
+        ];
+        let out = StructChunked::from_series(out_name.into(), len, series_vec.iter())?;
+        return Ok(out.into_series());
+    }
 
-    let mut indicator = MACDEXT::new(
-        kwargs.fastperiod,
-        u8_to_matype(kwargs.fastmatype),
-        kwargs.slowperiod,
-        u8_to_matype(kwargs.slowmatype),
-        kwargs.signalperiod,
-        u8_to_matype(kwargs.signalmatype),
-    );
-
-    let mut macd_vec = Vec::with_capacity(s.len());
-    let mut signal_vec = Vec::with_capacity(s.len());
-    let mut hist_vec = Vec::with_capacity(s.len());
-
-    for opt_v in s.into_iter() {
+    let mut macd_vec = Vec::with_capacity(len);
+    let mut signal_vec = Vec::with_capacity(len);
+    let mut hist_vec = Vec::with_capacity(len);
+    for opt_v in ca.into_iter() {
         match opt_v {
             Some(v) if !v.is_nan() => {
-                let (m, s, h) = indicator.next(v);
+                let (m, sig, h) = indicator.next(v);
                 macd_vec.push(Some(m));
-                signal_vec.push(Some(s));
+                signal_vec.push(Some(sig));
                 hist_vec.push(Some(h));
             }
             Some(_) => {
@@ -163,19 +181,26 @@ fn macdext(inputs: &[Series], kwargs: MacdExtKwargs) -> PolarsResult<Series> {
             }
         }
     }
-
-    let ca_macd = Float64Chunked::new("macd".into(), macd_vec);
-    let ca_signal = Float64Chunked::new("signal".into(), signal_vec);
-    let ca_hist = Float64Chunked::new("hist".into(), hist_vec);
-
     let series_vec = [
-        ca_macd.into_series(),
-        ca_signal.into_series(),
-        ca_hist.into_series(),
+        Float64Chunked::new("macd".into(), macd_vec).into_series(),
+        Float64Chunked::new("signal".into(), signal_vec).into_series(),
+        Float64Chunked::new("hist".into(), hist_vec).into_series(),
     ];
-    let out = StructChunked::from_series("macdext".into(), s.len(), series_vec.iter())?;
-
+    let out = StructChunked::from_series(out_name.into(), len, series_vec.iter())?;
     Ok(out.into_series())
+}
+
+#[polars_expr(output_type_func=macd_ext_output)]
+fn macdext(inputs: &[Series], kwargs: MacdExtKwargs) -> PolarsResult<Series> {
+    let indicator = MACDEXT::new(
+        kwargs.fastperiod,
+        u8_to_matype(kwargs.fastmatype),
+        kwargs.slowperiod,
+        u8_to_matype(kwargs.slowmatype),
+        kwargs.signalperiod,
+        u8_to_matype(kwargs.signalmatype),
+    );
+    eval_macd_struct(&inputs[0], "macdext", indicator)
 }
 
 #[derive(Deserialize)]
@@ -185,45 +210,5 @@ struct MacdFixKwargs {
 
 #[polars_expr(output_type_func=macd_ext_output)]
 fn macdfix(inputs: &[Series], kwargs: MacdFixKwargs) -> PolarsResult<Series> {
-    let s = inputs[0].f64()?;
-
-    let mut indicator = MACDFIX::new(kwargs.signalperiod);
-
-    let mut macd_vec = Vec::with_capacity(s.len());
-    let mut signal_vec = Vec::with_capacity(s.len());
-    let mut hist_vec = Vec::with_capacity(s.len());
-
-    for opt_v in s.into_iter() {
-        match opt_v {
-            Some(v) if !v.is_nan() => {
-                let (m, s, h) = indicator.next(v);
-                macd_vec.push(Some(m));
-                signal_vec.push(Some(s));
-                hist_vec.push(Some(h));
-            }
-            Some(_) => {
-                macd_vec.push(Some(f64::NAN));
-                signal_vec.push(Some(f64::NAN));
-                hist_vec.push(Some(f64::NAN));
-            }
-            None => {
-                macd_vec.push(None);
-                signal_vec.push(None);
-                hist_vec.push(None);
-            }
-        }
-    }
-
-    let ca_macd = Float64Chunked::new("macd".into(), macd_vec);
-    let ca_signal = Float64Chunked::new("signal".into(), signal_vec);
-    let ca_hist = Float64Chunked::new("hist".into(), hist_vec);
-
-    let series_vec = [
-        ca_macd.into_series(),
-        ca_signal.into_series(),
-        ca_hist.into_series(),
-    ];
-    let out = StructChunked::from_series("macdfix".into(), s.len(), series_vec.iter())?;
-
-    Ok(out.into_series())
+    eval_macd_struct(&inputs[0], "macdfix", MACDFIX::new(kwargs.signalperiod))
 }

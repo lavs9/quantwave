@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
+### Added
+- **Overfitting Guards (`quantwave-dv48.1`).**
+  - Added Probabilistic Sharpe Ratio (`PSR`), Deflated Sharpe Ratio (`DSR`), Probability of Backtest Overfitting (`PBO` via Rayon-parallel CSCV), and Purged & Embargoed K-Fold CV (`purged_kfold_splits`) in `quantwave-backtest` and `quantwave._backtest`.
+- **Microstructure & Liquidity Signals (`quantwave-dv48.2`).**
+  - Added 7 native indicators (`Vpin`, `AmihudIlliquidity`, `RollSpread`, `KyleLambda`, `Microprice`, `OrderFlowImbalance`, `VolumeClockedEma`) bringing the library to **242** registered indicators, with `IndicatorMetadata`, Polars `.ta()` plugins, and Python tests.
+- **Risk-Constrained Kelly Portfolio Sizing (`quantwave-dv48.3`).**
+  - Added `kelly_portfolio` (Gaussian/quadratic) and `kelly_scenarios` (exact concave log-growth) per Boyd et al., supporting fractional Kelly, box/gross-leverage constraints, and probabilistic drawdown constraints (`quantwave-core::portfolio` + `quantwave._portfolio`).
+
+### Changed
+- **O(1) Indicator & Zero-Copy Polars Plugin Optimizations.**
+  - Upgraded `TaLINEARREG` / `TaLINEARREG_*` / `TaTSF`, `Zscore`, `YangZhangVolatility`, `Vpin`, `RollSpread`, `KyleLambda`, and `STOCH` (`HlWindow` monotonic deques) from $O(\text{period})$ scans to $O(1)$ shifted-origin / incremental accumulators (`linearreg(20)` **14.46× faster** at `6.77 ms` / 1M bars).
+  - Upgraded `statistics`, `price_transform`, `volume` (`ad`, `adosc`), and `overlap` (`macdext`, `macdfix`) Polars plugins to zero-copy `cont_slice()` Arrow buffer drivers.
+
 ## [0.12.1] - 2026-12-02
 
 ### Fixed

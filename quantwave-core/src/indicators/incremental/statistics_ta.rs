@@ -4,29 +4,6 @@ use crate::indicators::incremental::rolling_variance::RollingVariance;
 use crate::traits::Next;
 use crate::utils::RingBuffer;
 
-#[inline]
-fn linreg_coeffs(ys: &[f64]) -> (f64, f64) {
-    let n = ys.len() as f64;
-    let mut sum_x = 0.0;
-    let mut sum_x2 = 0.0;
-    let mut sum_y = 0.0;
-    let mut sum_xy = 0.0;
-    for (i, &y) in ys.iter().enumerate() {
-        let x = i as f64;
-        sum_x += x;
-        sum_x2 += x * x;
-        sum_y += y;
-        sum_xy += x * y;
-    }
-    let denom = n.mul_add(sum_x2, -sum_x * sum_x);
-    if denom == 0.0 {
-        return (f64::NAN, f64::NAN);
-    }
-    let slope = n.mul_add(sum_xy, -sum_x * sum_y) / denom;
-    let intercept = (sum_y - slope * sum_x) / n;
-    (slope, intercept)
-}
-
 /// Fixed-length sliding window with a numerically stable variance accumulator
 /// (see [`RollingVariance`] — quantwave-qkft).
 #[derive(Debug, Clone)]
@@ -43,10 +20,6 @@ impl RollingWindow {
 
     fn push(&mut self, v: f64) -> bool {
         self.acc.push(v)
-    }
-
-    fn values(&self) -> Vec<f64> {
-        self.acc.values()
     }
 }
 
@@ -113,23 +86,94 @@ impl Next<f64> for TaVAR {
 
 #[derive(Debug, Clone)]
 struct LinRegCore {
-    _period: usize,
-    inner: RollingWindow,
+    period: usize,
+    buf: RingBuffer<f64>,
+    origin: f64,
+    sum_d: f64,
+    sum_xd: f64,
+    since_refresh: usize,
+    x_bar: f64,
+    denom: f64,
 }
 
 impl LinRegCore {
     fn new(period: usize) -> Self {
+        let p = period.max(1);
+        let p_f = p as f64;
+        let x_bar = 0.5 * (p_f - 1.0);
+        let denom = p_f * (p_f * p_f - 1.0) / 12.0;
         Self {
-            _period: period,
-            inner: RollingWindow::new(period),
+            period: p,
+            buf: RingBuffer::with_capacity(p),
+            origin: 0.0,
+            sum_d: 0.0,
+            sum_xd: 0.0,
+            since_refresh: 0,
+            x_bar,
+            denom,
         }
     }
 
+    #[inline]
     fn push(&mut self, v: f64) -> Option<(f64, f64)> {
-        if !self.inner.push(v) {
-            return None;
+        if self.buf.len() == self.period {
+            if let Some(old) = self.buf.pop_front() {
+                let d_old = old - self.origin;
+                let rest = self.sum_d - d_old;
+                let d_new = v - self.origin;
+                self.sum_d = rest + d_new;
+                self.sum_xd = (self.sum_xd - rest) + (self.period as f64 - 1.0) * d_new;
+            }
+            self.buf.push_back(v);
+            self.since_refresh += 1;
+            if self.since_refresh >= self.period {
+                self.refresh();
+            }
+        } else {
+            let idx = self.buf.len() as f64;
+            self.buf.push_back(v);
+            let d = v - self.origin;
+            self.sum_d += d;
+            self.sum_xd += idx * d;
+            if self.buf.len() < self.period {
+                return None;
+            }
+            self.refresh();
         }
-        Some(linreg_coeffs(&self.inner.values()))
+
+        if self.period <= 1 || self.denom <= 0.0 {
+            return Some((0.0, self.origin + self.sum_d / self.period as f64));
+        }
+        let p_f = self.period as f64;
+        let slope = (self.sum_xd - self.x_bar * self.sum_d) / self.denom;
+        let intercept = self.origin + (self.sum_d / p_f) - slope * self.x_bar;
+        Some((slope, intercept))
+    }
+
+    fn refresh(&mut self) {
+        self.since_refresh = 0;
+        let n = self.buf.len();
+        if n == 0 {
+            self.origin = 0.0;
+            self.sum_d = 0.0;
+            self.sum_xd = 0.0;
+            return;
+        }
+        let mut total = 0.0;
+        for &x in self.buf.iter() {
+            total += x;
+        }
+        let k = total / n as f64;
+        let mut sd = 0.0;
+        let mut sxd = 0.0;
+        for (i, &x) in self.buf.iter().enumerate() {
+            let d = x - k;
+            sd += d;
+            sxd += (i as f64) * d;
+        }
+        self.origin = k;
+        self.sum_d = sd;
+        self.sum_xd = sxd;
     }
 }
 

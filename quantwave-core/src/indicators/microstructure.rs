@@ -7,6 +7,7 @@
 //! - [`OrderFlowImbalance`] — Cont-Kukanov-Stoikov (2014) Level-1 order flow imbalance
 //! - [`VolumeClockedEma`] — Volume-clocked exponential moving average
 
+use crate::indicators::incremental::rolling_variance::RollingVariance;
 use crate::indicators::metadata::{IndicatorMetadata, ParamDef};
 use crate::traits::Next;
 use crate::utils::RingBuffer;
@@ -31,43 +32,138 @@ fn normal_cdf(x: f64) -> f64 {
     0.5 * erfc
 }
 
-/// Rolling sample standard deviation over a fixed window.
+/// Rolling sample standard deviation over a fixed window ($O(1)$ via `RollingVariance`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct RollingStd {
-    period: usize,
-    buf: RingBuffer<f64>,
+    inner: RollingVariance,
 }
 
 impl RollingStd {
     fn new(period: usize) -> Self {
         Self {
-            period: period.max(2),
-            buf: RingBuffer::with_capacity(period.max(2)),
+            inner: RollingVariance::new(period.max(2)),
         }
     }
 
     #[inline]
     fn push(&mut self, val: f64) -> Option<f64> {
-        if self.buf.len() == self.period {
-            self.buf.pop_front();
+        self.inner.push(val);
+        if self.inner.len() < 2 {
+            None
+        } else {
+            Some(self.inner.sample_stddev())
         }
-        self.buf.push_back(val);
+    }
+}
+
+/// Shifted-origin $O(1)$ rolling covariance & variance over a fixed window.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RollingCov {
+    period: usize,
+    buf: RingBuffer<(f64, f64)>,
+    ox: f64,
+    oy: f64,
+    sum_dx: f64,
+    sum_dy: f64,
+    sum_dxdy: f64,
+    sum_dy2: f64,
+    since_refresh: usize,
+}
+
+impl RollingCov {
+    fn new(period: usize) -> Self {
+        let p = period.max(2);
+        Self {
+            period: p,
+            buf: RingBuffer::with_capacity(p),
+            ox: 0.0,
+            oy: 0.0,
+            sum_dx: 0.0,
+            sum_dy: 0.0,
+            sum_dxdy: 0.0,
+            sum_dy2: 0.0,
+            since_refresh: 0,
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, x: f64, y: f64) -> bool {
+        if self.buf.len() == self.period
+            && let Some((old_x, old_y)) = self.buf.pop_front()
+        {
+            let dx = old_x - self.ox;
+            let dy = old_y - self.oy;
+            self.sum_dx -= dx;
+            self.sum_dy -= dy;
+            self.sum_dxdy -= dx * dy;
+            self.sum_dy2 -= dy * dy;
+        }
+        self.buf.push_back((x, y));
+        let dx = x - self.ox;
+        let dy = y - self.oy;
+        self.sum_dx += dx;
+        self.sum_dy += dy;
+        self.sum_dxdy += dx * dy;
+        self.sum_dy2 += dy * dy;
+
+        self.since_refresh += 1;
+        if self.buf.len() < self.period || self.since_refresh >= self.period {
+            self.refresh();
+        }
+        self.buf.len() >= self.period
+    }
+
+    fn refresh(&mut self) {
+        self.since_refresh = 0;
         let n = self.buf.len();
-        if n < 2 {
-            return None;
+        if n == 0 {
+            self.ox = 0.0;
+            self.oy = 0.0;
+            self.sum_dx = 0.0;
+            self.sum_dy = 0.0;
+            self.sum_dxdy = 0.0;
+            self.sum_dy2 = 0.0;
+            return;
         }
         let n_f = n as f64;
-        let mean = self.buf.iter().sum::<f64>() / n_f;
-        let var = self
-            .buf
-            .iter()
-            .map(|&x| {
-                let d = x - mean;
-                d * d
-            })
-            .sum::<f64>()
-            / (n_f - 1.0);
-        Some(var.max(0.0).sqrt())
+        let (mut tx, mut ty) = (0.0, 0.0);
+        for &(x, y) in self.buf.iter() {
+            tx += x;
+            ty += y;
+        }
+        let kx = tx / n_f;
+        let ky = ty / n_f;
+        let (mut sdx, mut sdy, mut sdxy, mut sdy2) = (0.0, 0.0, 0.0, 0.0);
+        for &(x, y) in self.buf.iter() {
+            let dx = x - kx;
+            let dy = y - ky;
+            sdx += dx;
+            sdy += dy;
+            sdxy += dx * dy;
+            sdy2 += dy * dy;
+        }
+        self.ox = kx;
+        self.oy = ky;
+        self.sum_dx = sdx;
+        self.sum_dy = sdy;
+        self.sum_dxdy = sdxy;
+        self.sum_dy2 = sdy2;
+    }
+
+    /// Population covariance `Cov(X, Y)` over the current window.
+    #[inline]
+    fn cov_pop(&self) -> f64 {
+        let n_f = self.buf.len() as f64;
+        (self.sum_dxdy - (self.sum_dx * self.sum_dy) / n_f) / n_f
+    }
+
+    /// OLS slope `Cov(X, Y) / Var(Y)` over the current window.
+    #[inline]
+    fn beta_xy(&self) -> f64 {
+        let n_f = self.buf.len() as f64;
+        let sxy = self.sum_dxdy - (self.sum_dx * self.sum_dy) / n_f;
+        let syy = (self.sum_dy2 - (self.sum_dy * self.sum_dy) / n_f).max(0.0);
+        if syy <= 1e-18 { 0.0 } else { sxy / syy }
     }
 }
 
@@ -261,20 +357,17 @@ impl Next<(f64, f64)> for AmihudIlliquidity {
 /// $S_{\text{Roll}} = 2 \sqrt{\max(0, -\text{Cov}(\Delta P_t, \Delta P_{t-1}))}$.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RollSpread {
-    period: usize,
     prev_close: Option<f64>,
     prev_dp: Option<f64>,
-    pairs: RingBuffer<(f64, f64)>,
+    rolling: RollingCov,
 }
 
 impl RollSpread {
     pub fn new(period: usize) -> Self {
-        let p = period.max(2);
         Self {
-            period: p,
             prev_close: None,
             prev_dp: None,
-            pairs: RingBuffer::with_capacity(p),
+            rolling: RollingCov::new(period),
         }
     }
 }
@@ -306,26 +399,10 @@ impl Next<f64> for RollSpread {
         };
         self.prev_dp = Some(dp);
 
-        if self.pairs.len() == self.period {
-            self.pairs.pop_front();
-        }
-        self.pairs.push_back((dp, p_dp));
-
-        if self.pairs.len() < self.period {
+        if !self.rolling.push(dp, p_dp) {
             return f64::NAN;
         }
-
-        let n = self.pairs.len() as f64;
-        let mean_x = self.pairs.iter().map(|&(x, _)| x).sum::<f64>() / n;
-        let mean_y = self.pairs.iter().map(|&(_, y)| y).sum::<f64>() / n;
-        let cov = self
-            .pairs
-            .iter()
-            .map(|&(x, y)| (x - mean_x) * (y - mean_y))
-            .sum::<f64>()
-            / n;
-
-        2.0 * (-cov).max(0.0).sqrt()
+        2.0 * (-self.rolling.cov_pop()).max(0.0).sqrt()
     }
 }
 
@@ -333,18 +410,15 @@ impl Next<f64> for RollSpread {
 /// where $Q_t = \text{sign}(\Delta P_t) \cdot V_t$.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KyleLambda {
-    period: usize,
     prev_close: Option<f64>,
-    samples: RingBuffer<(f64, f64)>,
+    rolling: RollingCov,
 }
 
 impl KyleLambda {
     pub fn new(period: usize) -> Self {
-        let p = period.max(2);
         Self {
-            period: p,
             prev_close: None,
-            samples: RingBuffer::with_capacity(p),
+            rolling: RollingCov::new(period),
         }
     }
 }
@@ -378,27 +452,10 @@ impl Next<(f64, f64)> for KyleLambda {
             0.0
         };
 
-        if self.samples.len() == self.period {
-            self.samples.pop_front();
-        }
-        self.samples.push_back((dp, signed_vol));
-
-        if self.samples.len() < self.period {
+        if !self.rolling.push(dp, signed_vol) {
             return f64::NAN;
         }
-
-        let n = self.samples.len() as f64;
-        let mean_dp = self.samples.iter().map(|&(d, _)| d).sum::<f64>() / n;
-        let mean_q = self.samples.iter().map(|&(_, q)| q).sum::<f64>() / n;
-        let mut cov = 0.0;
-        let mut var_q = 0.0;
-        for &(d, q) in self.samples.iter() {
-            let dq = q - mean_q;
-            cov += (d - mean_dp) * dq;
-            var_q += dq * dq;
-        }
-
-        if var_q <= 1e-18 { 0.0 } else { cov / var_q }
+        self.rolling.beta_xy()
     }
 }
 

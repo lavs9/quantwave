@@ -4,47 +4,75 @@ use crate::indicators::incremental::ma_stream::MaStream;
 use crate::indicators::incremental::rsi::RSI;
 use crate::indicators::ma_type::MaType;
 use crate::traits::Next;
-use crate::utils::RingBuffer;
+use std::collections::VecDeque;
 
-/// Rolling highest high / lowest low over `period` bars.
+/// Rolling highest high / lowest low over `period` bars in $O(1)$ amortized time
+/// via monotonic deques.
 #[derive(Debug, Clone)]
 struct HlWindow {
-    highs: RingBuffer<f64>,
-    lows: RingBuffer<f64>,
+    max_q: VecDeque<(usize, f64)>,
+    min_q: VecDeque<(usize, f64)>,
+    idx: usize,
     period: usize,
 }
 
 impl HlWindow {
     fn new(period: usize) -> Self {
+        let p = period.max(1);
         Self {
-            highs: RingBuffer::with_capacity(period),
-            lows: RingBuffer::with_capacity(period),
-            period,
+            max_q: VecDeque::with_capacity(p),
+            min_q: VecDeque::with_capacity(p),
+            idx: 0,
+            period: p,
         }
     }
 
+    #[inline]
     fn push(&mut self, high: f64, low: f64) -> Option<(f64, f64, f64)> {
-        if self.highs.len() >= self.period {
-            let _ = self.highs.pop_front();
-            let _ = self.lows.pop_front();
+        let cur = self.idx;
+        self.idx += 1;
+
+        while let Some(&(_, v)) = self.max_q.back() {
+            if v <= high {
+                self.max_q.pop_back();
+            } else {
+                break;
+            }
         }
-        self.highs.push_back(high);
-        self.lows.push_back(low);
-        if self.highs.len() < self.period {
+        self.max_q.push_back((cur, high));
+
+        while let Some(&(_, v)) = self.min_q.back() {
+            if v >= low {
+                self.min_q.pop_back();
+            } else {
+                break;
+            }
+        }
+        self.min_q.push_back((cur, low));
+
+        if let Some(evict_before) = cur.checked_sub(self.period - 1) {
+            while let Some(&(i, _)) = self.max_q.front() {
+                if i < evict_before {
+                    self.max_q.pop_front();
+                } else {
+                    break;
+                }
+            }
+            while let Some(&(i, _)) = self.min_q.front() {
+                if i < evict_before {
+                    self.min_q.pop_front();
+                } else {
+                    break;
+                }
+            }
+        }
+
+        if self.idx < self.period {
             return None;
         }
-        let mut hh = f64::NEG_INFINITY;
-        let mut ll = f64::INFINITY;
-        for (&h, &l) in self.highs.iter().zip(self.lows.iter()) {
-            if h > hh {
-                hh = h;
-            }
-            if l < ll {
-                ll = l;
-            }
-        }
-        let range = hh - ll;
-        Some((hh, ll, range))
+        let hh = self.max_q.front().map_or(high, |&(_, v)| v);
+        let ll = self.min_q.front().map_or(low, |&(_, v)| v);
+        Some((hh, ll, hh - ll))
     }
 }
 

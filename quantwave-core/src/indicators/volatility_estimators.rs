@@ -1,5 +1,6 @@
 //! Range-based OHLC volatility estimators (Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang).
 
+use crate::indicators::incremental::rolling_variance::RollingVariance;
 use crate::indicators::metadata::{IndicatorMetadata, ParamDef};
 use crate::traits::Next;
 use crate::utils::RingBuffer;
@@ -40,31 +41,23 @@ impl RollingMean {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct RollingSampleVar {
-    period: usize,
-    buf: RingBuffer<f64>,
+    inner: RollingVariance,
 }
 
 impl RollingSampleVar {
     fn new(period: usize) -> Self {
         Self {
-            period: period.max(2),
-            buf: RingBuffer::with_capacity(period.max(2)),
+            inner: RollingVariance::new(period.max(2)),
         }
     }
 
     #[inline]
     fn push(&mut self, val: f64) -> Option<f64> {
-        if self.buf.len() == self.period {
-            self.buf.pop_front();
+        if self.inner.push(val) {
+            Some(self.inner.sample_variance())
+        } else {
+            None
         }
-        self.buf.push_back(val);
-        if self.buf.len() < self.period {
-            return None;
-        }
-        let n = self.period as f64;
-        let mean = self.buf.iter().sum::<f64>() / n;
-        let ss: f64 = self.buf.iter().map(|&x| (x - mean) * (x - mean)).sum();
-        Some(ss / (n - 1.0))
     }
 }
 
