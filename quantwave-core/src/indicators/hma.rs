@@ -67,9 +67,32 @@ mod tests {
         }
     }
 
-    fn hma_batch(data: Vec<f64>, period: usize) -> Vec<f64> {
-        let mut hma = HMA::new(period);
-        data.into_iter().map(|x| hma.next(x)).collect()
+    fn wma_reference(data: &[f64], period: usize) -> Vec<f64> {
+        let p = period.max(1);
+        (0..data.len())
+            .map(|i| {
+                let start = i.saturating_add(1).saturating_sub(p);
+                let w = &data[start..=i];
+                let (mut num, mut den) = (0.0, 0.0);
+                for (k, &v) in w.iter().enumerate() {
+                    let wt = (k + 1) as f64;
+                    num += wt * v;
+                    den += wt;
+                }
+                num / den
+            })
+            .collect()
+    }
+
+    fn hma_reference(data: &[f64], period: usize) -> Vec<f64> {
+        let half = wma_reference(data, period / 2);
+        let full = wma_reference(data, period);
+        let raw: Vec<f64> = half
+            .iter()
+            .zip(full.iter())
+            .map(|(&h, &f)| 2.0 * h - f)
+            .collect();
+        wma_reference(&raw, (period as f64).sqrt() as usize)
     }
 
     proptest! {
@@ -77,14 +100,10 @@ mod tests {
         fn test_hma_parity(input in prop::collection::vec(0.0..1000.0, 1..100)) {
             let period = 14;
             let mut hma = HMA::new(period);
-            let mut streaming_results = Vec::with_capacity(input.len());
-            for &val in &input {
-                streaming_results.push(hma.next(val));
-            }
+            let streaming_results: Vec<f64> = input.iter().map(|&v| hma.next(v)).collect();
+            let ref_results = hma_reference(&input, period);
 
-            let batch_results = hma_batch(input, period);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
                 approx::assert_relative_eq!(s, b, epsilon = 1e-6);
             }
         }

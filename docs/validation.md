@@ -7,7 +7,7 @@ QuantWave's primary credibility claim is **correctness**: one mathematical imple
 ## Coverage snapshot
 
 <!-- VALIDATION:STATS:START -->
-**Last updated:** 2026-12-16T04:11:07Z (UTC)
+**Last updated:** 2026-12-18T05:25:22Z (UTC)
 
 | Metric | Count | Source |
 |--------|------:|--------|
@@ -16,15 +16,15 @@ QuantWave's primary credibility claim is **correctness**: one mathematical imple
 | Gold-standard JSON fixtures (on disk) | **28** | `quantwave-core/tests/gold_standard/` |
 | Python streaming gold parity cases | **26** | `tests/python/gold_parity_registry.py` |
 | Python gold parity deferred (HMM) | 2 | regime fixtures — separate suite |
-| Rust `#[test]` functions (core) | 792 | `rg '#[test]' quantwave-core` |
+| Rust `#[test]` functions (core) | 795 | `rg '#[test]' quantwave-core` |
 | Rust `#[test]` functions (polars) | 48 | `rg '#[test]' quantwave-polars` |
 | Rust `#[test]` functions (backtest) | 213 | `rg '#[test]' quantwave-backtest` |
-| Rust tests (total, 3 crates) | **1053** | sum of above |
-| `proptest!` blocks (core) | **174** | `rg 'proptest!\{' quantwave-core` |
-| `check_batch_streaming_parity` call sites | 4 | indicator modules |
+| Rust tests (total, 3 crates) | **1056** | sum of above |
+| `proptest!` blocks (core) | **176** | `rg 'proptest!\{' quantwave-core` |
+| `check_batch_streaming_parity` call sites | 2 | indicator modules |
 | TA-Lib parity test functions | 134 | `test_*_talib_parity.rs` |
-| Indicators with proptest parity (CI-enforced) | **237** | `check_indicator_parity_coverage.py` |
-| Reviewed parity exemptions | 7 | `parity_exemptions.toml` |
+| Indicators with proptest parity (CI-enforced) | **239** | `check_indicator_parity_coverage.py` |
+| Reviewed parity exemptions | 4 | `parity_exemptions.toml` |
 
 Regenerate: `python scripts/collect_validation_stats.py && python scripts/render_validation_docs.py`
 <!-- VALIDATION:STATS:END -->

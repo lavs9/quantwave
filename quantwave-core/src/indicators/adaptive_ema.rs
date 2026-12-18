@@ -76,9 +76,36 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    fn adaptive_ema_batch(data: Vec<(f64, f64, f64)>, period: usize, pds: usize) -> Vec<f64> {
-        let mut aema = AdaptiveEMA::new(period, pds);
-        data.into_iter().map(|x| aema.next(x)).collect()
+    fn adaptive_ema_reference(data: &[(f64, f64, f64)], period: usize, pds: usize) -> Vec<f64> {
+        let mltp1 = 2.0 / (period as f64 + 1.0);
+        let mut out = Vec::with_capacity(data.len());
+        let mut prev = None;
+        for (i, &(_, _, close)) in data.iter().enumerate() {
+            let start = i.saturating_add(1).saturating_sub(pds);
+            let window = &data[start..=i];
+            let max_high = window
+                .iter()
+                .map(|&(h, _, _)| h)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let min_low = window
+                .iter()
+                .map(|&(_, l, _)| l)
+                .fold(f64::INFINITY, f64::min);
+            let span = max_high - min_low;
+            let mltp2 = if span == 0.0 {
+                0.0
+            } else {
+                ((close - min_low) - (max_high - close)).abs() / span
+            };
+            let rate = mltp1 * (1.0 + mltp2);
+            let next_val = match prev {
+                Some(p) => p + rate * (close - p),
+                None => close,
+            };
+            prev = Some(next_val);
+            out.push(next_val);
+        }
+        out
     }
 
     proptest! {
@@ -102,7 +129,7 @@ mod tests {
                 streaming_results.push(aema.next(val));
             }
 
-            let batch_results = adaptive_ema_batch(adj_input, period, pds);
+            let batch_results = adaptive_ema_reference(&adj_input, period, pds);
 
             for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
                 approx::assert_relative_eq!(s, b, epsilon = 1e-6);

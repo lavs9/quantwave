@@ -812,14 +812,7 @@ mod tests {
         if a.is_nan() && b.is_nan() {
             return;
         }
-        assert_relative_eq!(a, b, epsilon = 1e-12, max_relative = 1e-12);
-    }
-
-    fn assert_parity<T: Copy, I: Next<T, Output = f64>>(mut stream: I, mut batch: I, inputs: &[T]) {
-        let batch_out: Vec<f64> = inputs.iter().map(|&x| batch.next(x)).collect();
-        for (&inp, &exp) in inputs.iter().zip(batch_out.iter()) {
-            check_nan_eq(stream.next(inp), exp);
-        }
+        assert_relative_eq!(a, b, epsilon = 1e-10, max_relative = 1e-10);
     }
 
     proptest! {
@@ -829,8 +822,62 @@ mod tests {
             closes in prop::collection::vec(10.0f64..500.0, 30..100),
             volumes in prop::collection::vec(1.0f64..10000.0, 100),
         ) {
-            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
-            assert_parity(Vpin::new(500.0, n_buckets), Vpin::new(500.0, n_buckets), &inputs);
+            let bucket_size = 500.0;
+            let mut ind = Vpin::new(bucket_size, n_buckets);
+            let std_win = n_buckets.max(20);
+            let mut dps: Vec<f64> = Vec::new();
+            let mut cur_vol = 0.0;
+            let mut cur_buy = 0.0;
+            let mut imbs: Vec<f64> = Vec::new();
+            let mut exp_vpin = f64::NAN;
+
+            for i in 0..closes.len() {
+                let got = ind.next((closes[i], volumes[i]));
+                if i > 0 {
+                    let dp = closes[i] - closes[i - 1];
+                    dps.push(dp);
+                    let w_start = dps.len().saturating_sub(std_win);
+                    let w = &dps[w_start..];
+                    let buy_frac = if w.len() >= 2 {
+                        let m = w.iter().sum::<f64>() / w.len() as f64;
+                        let var = w.iter().map(|&x| (x - m) * (x - m)).sum::<f64>() / (w.len() as f64 - 1.0);
+                        let s = var.max(0.0).sqrt();
+                        if s > 1e-12 {
+                            normal_cdf(dp / s)
+                        } else if dp > 0.0 {
+                            1.0
+                        } else if dp < 0.0 {
+                            0.0
+                        } else {
+                            0.5
+                        }
+                    } else if dp > 0.0 {
+                        1.0
+                    } else if dp < 0.0 {
+                        0.0
+                    } else {
+                        0.5
+                    };
+                    let mut rem = volumes[i];
+                    while rem > 0.0 {
+                        let take = rem.min(bucket_size - cur_vol);
+                        cur_vol += take;
+                        cur_buy += take * buy_frac;
+                        rem -= take;
+                        if cur_vol >= bucket_size - 1e-12 {
+                            let sell = (bucket_size - cur_buy).max(0.0);
+                            imbs.push((cur_buy - sell).abs());
+                            if imbs.len() >= n_buckets {
+                                let sum_imb: f64 = imbs[imbs.len() - n_buckets..].iter().sum();
+                                exp_vpin = (sum_imb / (n_buckets as f64 * bucket_size)).clamp(0.0, 1.0);
+                            }
+                            cur_vol = 0.0;
+                            cur_buy = 0.0;
+                        }
+                    }
+                }
+                check_nan_eq(got, exp_vpin);
+            }
         }
 
         #[test]
@@ -839,8 +886,23 @@ mod tests {
             closes in prop::collection::vec(10.0f64..500.0, 30..100),
             volumes in prop::collection::vec(1.0f64..10000.0, 100),
         ) {
-            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
-            assert_parity(AmihudIlliquidity::new(period), AmihudIlliquidity::new(period), &inputs);
+            let mut ind = AmihudIlliquidity::new(period);
+            let mut ratios = Vec::new();
+            for i in 0..closes.len() {
+                let got = ind.next((closes[i], volumes[i]));
+                if i == 0 {
+                    prop_assert!(got.is_nan());
+                } else {
+                    let r = (closes[i] - closes[i - 1]).abs() / closes[i - 1];
+                    ratios.push(r / (closes[i] * volumes[i]));
+                    if ratios.len() < period {
+                        prop_assert!(got.is_nan());
+                    } else {
+                        let exp = ratios[ratios.len() - period..].iter().sum::<f64>() / period as f64;
+                        check_nan_eq(got, exp);
+                    }
+                }
+            }
         }
 
         #[test]
@@ -848,7 +910,27 @@ mod tests {
             period in 2usize..25,
             closes in prop::collection::vec(10.0f64..500.0, 30..100),
         ) {
-            assert_parity(RollSpread::new(period), RollSpread::new(period), &closes);
+            let mut ind = RollSpread::new(period);
+            let mut pairs = Vec::new();
+            for i in 0..closes.len() {
+                let got = ind.next(closes[i]);
+                if i < 2 {
+                    prop_assert!(got.is_nan());
+                } else {
+                    pairs.push((closes[i] - closes[i - 1], closes[i - 1] - closes[i - 2]));
+                    if pairs.len() < period {
+                        prop_assert!(got.is_nan());
+                    } else {
+                        let w = &pairs[pairs.len() - period..];
+                        let n = w.len() as f64;
+                        let mx = w.iter().map(|&(x, _)| x).sum::<f64>() / n;
+                        let my = w.iter().map(|&(_, y)| y).sum::<f64>() / n;
+                        let cov = w.iter().map(|&(x, y)| (x - mx) * (y - my)).sum::<f64>() / n;
+                        let exp = 2.0 * (-cov).max(0.0).sqrt();
+                        check_nan_eq(got, exp);
+                    }
+                }
+            }
         }
 
         #[test]
@@ -857,8 +939,30 @@ mod tests {
             closes in prop::collection::vec(10.0f64..500.0, 30..100),
             volumes in prop::collection::vec(1.0f64..10000.0, 100),
         ) {
-            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
-            assert_parity(KyleLambda::new(period), KyleLambda::new(period), &inputs);
+            let mut ind = KyleLambda::new(period);
+            let mut samples = Vec::new();
+            for i in 0..closes.len() {
+                let got = ind.next((closes[i], volumes[i]));
+                if i == 0 {
+                    prop_assert!(got.is_nan());
+                } else {
+                    let dp = closes[i] - closes[i - 1];
+                    let q = if dp > 0.0 { volumes[i] } else if dp < 0.0 { -volumes[i] } else { 0.0 };
+                    samples.push((dp, q));
+                    if samples.len() < period {
+                        prop_assert!(got.is_nan());
+                    } else {
+                        let w = &samples[samples.len() - period..];
+                        let n = w.len() as f64;
+                        let mx = w.iter().map(|&(x, _)| x).sum::<f64>() / n;
+                        let my = w.iter().map(|&(_, y)| y).sum::<f64>() / n;
+                        let sxy: f64 = w.iter().map(|&(x, y)| (x - mx) * (y - my)).sum();
+                        let syy: f64 = w.iter().map(|&(_, y)| (y - my) * (y - my)).sum();
+                        let exp = if syy <= 1e-18 { 0.0 } else { sxy / syy };
+                        check_nan_eq(got, exp);
+                    }
+                }
+            }
         }
 
         #[test]
@@ -868,12 +972,16 @@ mod tests {
             bid_sizes in prop::collection::vec(1.0f64..500.0, 100),
             ask_sizes in prop::collection::vec(1.0f64..500.0, 100),
         ) {
-            let inputs: Vec<(f64, f64, f64, f64)> = closes
-                .iter()
-                .enumerate()
-                .map(|(i, &c)| (c - 0.5 * spreads[i], c + 0.5 * spreads[i], bid_sizes[i], ask_sizes[i]))
-                .collect();
-            assert_parity(Microprice::new(), Microprice::new(), &inputs);
+            let mut ind = Microprice::new();
+            for i in 0..closes.len() {
+                let bid = closes[i] - 0.5 * spreads[i];
+                let ask = closes[i] + 0.5 * spreads[i];
+                let qb = bid_sizes[i];
+                let qa = ask_sizes[i];
+                let got = ind.next((bid, ask, qb, qa));
+                let exp = (bid * qa + ask * qb) / (qb + qa);
+                check_nan_eq(got, exp);
+            }
         }
 
         #[test]
@@ -884,12 +992,32 @@ mod tests {
             bid_sizes in prop::collection::vec(1.0f64..500.0, 100),
             ask_sizes in prop::collection::vec(1.0f64..500.0, 100),
         ) {
-            let inputs: Vec<(f64, f64, f64, f64)> = closes
-                .iter()
-                .enumerate()
-                .map(|(i, &c)| (c - 0.5 * spreads[i], c + 0.5 * spreads[i], bid_sizes[i], ask_sizes[i]))
-                .collect();
-            assert_parity(OrderFlowImbalance::new(period), OrderFlowImbalance::new(period), &inputs);
+            let mut ind = OrderFlowImbalance::new(period);
+            let mut ofis = Vec::new();
+            for i in 0..closes.len() {
+                let bid = closes[i] - 0.5 * spreads[i];
+                let ask = closes[i] + 0.5 * spreads[i];
+                let qb = bid_sizes[i];
+                let qa = ask_sizes[i];
+                let got = ind.next((bid, ask, qb, qa));
+                if i == 0 {
+                    prop_assert!(got.is_nan());
+                } else {
+                    let pb = closes[i - 1] - 0.5 * spreads[i - 1];
+                    let pa = closes[i - 1] + 0.5 * spreads[i - 1];
+                    let pqb = bid_sizes[i - 1];
+                    let pqa = ask_sizes[i - 1];
+                    let db = if bid > pb { qb } else if bid < pb { -pqb } else { qb - pqb };
+                    let da = if ask < pa { qa } else if ask > pa { -pqa } else { qa - pqa };
+                    ofis.push(db - da);
+                    if ofis.len() < period {
+                        prop_assert!(got.is_nan());
+                    } else {
+                        let exp: f64 = ofis[ofis.len() - period..].iter().sum();
+                        check_nan_eq(got, exp);
+                    }
+                }
+            }
         }
 
         #[test]
@@ -898,8 +1026,23 @@ mod tests {
             closes in prop::collection::vec(10.0f64..500.0, 30..100),
             volumes in prop::collection::vec(1.0f64..10000.0, 100),
         ) {
-            let inputs: Vec<(f64, f64)> = closes.iter().copied().zip(volumes).collect();
-            assert_parity(VolumeClockedEma::new(period), VolumeClockedEma::new(period), &inputs);
+            let mut ind = VolumeClockedEma::new(period);
+            let alpha0 = 2.0 / (period as f64 + 1.0);
+            let mut ema = closes[0];
+            for i in 0..closes.len() {
+                let got = ind.next((closes[i], volumes[i]));
+                if i == 0 {
+                    check_nan_eq(got, closes[0]);
+                } else {
+                    let start = i.saturating_add(1).saturating_sub(period);
+                    let w = &volumes[start..=i];
+                    let mean_v = w.iter().sum::<f64>() / w.len() as f64;
+                    let ratio = (volumes[i] / mean_v).min(10.0);
+                    let alpha = 1.0 - (1.0 - alpha0).powf(ratio);
+                    ema += alpha * (closes[i] - ema);
+                    check_nan_eq(got, ema);
+                }
+            }
         }
     }
 }

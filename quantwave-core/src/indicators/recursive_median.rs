@@ -228,5 +228,44 @@ mod tests {
                 approx::assert_relative_eq!(s, b, epsilon = 1e-10);
             }
         }
+
+        #[test]
+        fn test_recursive_median_oscillator_parity(
+            inputs in prop::collection::vec(1.0..100.0, 50..100),
+        ) {
+            let lp_period = 12;
+            let hp_period = 30;
+            let mut rmo = RecursiveMedianOscillator::new(lp_period, hp_period);
+            let streaming: Vec<f64> = inputs.iter().map(|&x| rmo.next(x)).collect();
+
+            let deg_to_rad = std::f64::consts::PI / 180.0;
+            let a1_ang = 360.0 / lp_period as f64 * deg_to_rad;
+            let alpha1 = (a1_ang.cos() + a1_ang.sin() - 1.0) / a1_ang.cos();
+            let a2_ang = 0.707 * 360.0 / hp_period as f64 * deg_to_rad;
+            let alpha2 = (a2_ang.cos() + a2_ang.sin() - 1.0) / a2_ang.cos();
+            let c1 = (1.0 - alpha2 / 2.0) * (1.0 - alpha2 / 2.0);
+            let c2 = 2.0 * (1.0 - alpha2);
+            let c3 = (1.0 - alpha2) * (1.0 - alpha2);
+
+            let mut prev_rm = 0.0;
+            let mut rm_hist = [0.0; 2];
+            let mut rmo_hist = [0.0; 2];
+            for (i, &got) in streaming.iter().enumerate() {
+                let rm = if i < 4 {
+                    prev_rm = inputs[i];
+                    inputs[i]
+                } else {
+                    let mut w = [inputs[i], inputs[i - 1], inputs[i - 2], inputs[i - 3], inputs[i - 4]];
+                    w.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    let val = alpha1 * w[2] + (1.0 - alpha1) * prev_rm;
+                    prev_rm = val;
+                    val
+                };
+                let exp = c1 * (rm - 2.0 * rm_hist[0] + rm_hist[1]) + c2 * rmo_hist[0] - c3 * rmo_hist[1];
+                rm_hist = [rm, rm_hist[0]];
+                rmo_hist = [exp, rmo_hist[0]];
+                approx::assert_relative_eq!(got, exp, epsilon = 1e-10);
+            }
+        }
     }
 }

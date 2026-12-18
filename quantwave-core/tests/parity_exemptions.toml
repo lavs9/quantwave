@@ -14,17 +14,5 @@ slug = "hmm_forecast"
 reason = "Forecast/decode stats validated in quantwave-core/tests/hmm_forecast_gold.rs; batch path is offline analytics, not bar-by-bar Next parity."
 
 [[exemption]]
-slug = "recursive_median_oscillator"
-reason = "Shares recursive_median.rs with RecursiveMedian; oscillator variant lacks dedicated proptest — add test_recursive_median_oscillator_parity."
-
-[[exemption]]
-slug = "wma"
-reason = "WMA smoothing has unit tests only; talib_rs overlap parity proptest not yet wired for streaming WMA struct."
-
-[[exemption]]
 slug = "volume_profile"
 reason = "VolumeProfile POC histogram uses windowed state; streaming/batch proptest pending (basic unit test only)."
-
-[[exemption]]
-slug = "vwap"
-reason = "AnchoredVWAP anchor-reset semantics need dedicated proptest; unit tests cover reset paths only."

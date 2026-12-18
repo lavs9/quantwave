@@ -78,44 +78,64 @@ mod tests {
         }
     }
 
-    fn keltner_batch(
-        data: Vec<(f64, f64, f64)>,
+    fn keltner_reference(
+        data: &[(f64, f64, f64)],
         ema_period: usize,
         atr_period: usize,
         multiplier: f64,
     ) -> Vec<(f64, f64, f64)> {
-        let mut kc = KeltnerChannels::new(ema_period, atr_period, multiplier);
-        data.into_iter().map(|x| kc.next(x)).collect()
+        let alpha_ema = 2.0 / (ema_period as f64 + 1.0);
+        let alpha_atr = 2.0 / (atr_period as f64 + 1.0);
+        let mut out = Vec::with_capacity(data.len());
+        let mut prev_ema = None;
+        let mut prev_atr = None;
+        let mut prev_close: Option<f64> = None;
+
+        for &(high, low, close) in data {
+            let tp = (high + low + close) / 3.0;
+            let middle = match prev_ema {
+                Some(p) => p + alpha_ema * (tp - p),
+                None => tp,
+            };
+            prev_ema = Some(middle);
+
+            let tr = match prev_close {
+                Some(pc) => (high - low).max((high - pc).abs()).max((low - pc).abs()),
+                None => high - low,
+            };
+            prev_close = Some(close);
+            let atr = match prev_atr {
+                Some(p) => p + alpha_atr * (tr - p),
+                None => tr,
+            };
+            prev_atr = Some(atr);
+
+            out.push((middle + multiplier * atr, middle, middle - multiplier * atr));
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_keltner_parity(input in prop::collection::vec((0.0..100.0, 0.0..100.0, 0.0..100.0), 1..100)) {
+        fn test_keltner_parity(input in prop::collection::vec((0.0f64..100.0, 0.0f64..100.0, 0.0f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (h, l, c) in input {
-                let h_f: f64 = h;
-                let l_f: f64 = l;
-                let c_f: f64 = c;
-                let high = h_f.max(l_f).max(c_f);
-                let low = l_f.min(h_f).min(c_f);
-                adj_input.push((high, low, c_f));
+                let high = h.max(l).max(c);
+                let low = l.min(h).min(c);
+                adj_input.push((high, low, c));
             }
 
             let ema_period = 20;
             let atr_period = 20;
             let multiplier = 1.5;
             let mut kc = KeltnerChannels::new(ema_period, atr_period, multiplier);
-            let mut streaming_results = Vec::with_capacity(adj_input.len());
-            for &val in &adj_input {
-                streaming_results.push(kc.next(val));
-            }
+            let streaming_results: Vec<(f64, f64, f64)> = adj_input.iter().map(|&v| kc.next(v)).collect();
+            let ref_results = keltner_reference(&adj_input, ema_period, atr_period, multiplier);
 
-            let batch_results = keltner_batch(adj_input, ema_period, atr_period, multiplier);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-10);
             }
         }
     }

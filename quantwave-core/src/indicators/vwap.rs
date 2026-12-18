@@ -36,6 +36,7 @@ impl Next<(f64, f64, bool)> for AnchoredVWAP {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     #[test]
     fn test_basic_vwap_no_reset() {
@@ -64,6 +65,29 @@ mod tests {
         // bar 4: price 16, vol 100, anchor=false -> vwap (15*100 + 16*100) / 200 = 15.5
         let result4 = vwap.next((16.0, 100.0, false));
         approx::assert_relative_eq!(result4, 15.5);
+    }
+
+    proptest! {
+        #[test]
+        fn test_vwap_parity(
+            bars in prop::collection::vec((10.0f64..500.0, 1.0f64..5000.0, prop::bool::weighted(0.15)), 5..80),
+        ) {
+            let mut vwap = AnchoredVWAP::new();
+            let mut sum_pv = 0.0;
+            let mut sum_v = 0.0;
+            for (price, vol, anchor) in bars {
+                let got = vwap.next((price, vol, anchor));
+                if anchor {
+                    sum_pv = price * vol;
+                    sum_v = vol;
+                } else {
+                    sum_pv += price * vol;
+                    sum_v += vol;
+                }
+                let exp = if sum_v == 0.0 { 0.0 } else { sum_pv / sum_v };
+                approx::assert_relative_eq!(got, exp, epsilon = 1e-12);
+            }
+        }
     }
 }
 

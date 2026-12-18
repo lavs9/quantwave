@@ -178,25 +178,47 @@ mod tests {
     proptest! {
         #[test]
         fn test_percent_rank_parity(xs in prop::collection::vec(-1000.0..1000.0f64, 1..40), period in 2usize..12) {
-            let once = replay(PercentRank::new(period), &xs);
-            let twice = replay(PercentRank::new(period), &xs);
-            prop_assert_eq!(once.len(), twice.len());
-            for (a, b) in once.iter().zip(twice.iter()) {
-                prop_assert_eq!(a.is_nan(), b.is_nan());
-                if a.is_finite() {
-                    prop_assert!((a - b).abs() < 1e-12);
+            let got = replay(PercentRank::new(period), &xs);
+            prop_assert_eq!(got.len(), xs.len());
+            for (i, &val) in got.iter().enumerate() {
+                if i + 1 < period {
+                    prop_assert!(val.is_nan());
+                } else {
+                    let w = &xs[i + 1 - period..=i];
+                    if w.iter().any(|v| v.is_nan()) {
+                        prop_assert!(val.is_nan());
+                    } else {
+                        let le = w.iter().filter(|&&v| v <= xs[i]).count() as f64;
+                        let exp = le / period as f64;
+                        prop_assert!((val - exp).abs() < 1e-12);
+                    }
                 }
             }
         }
 
         #[test]
         fn test_zscore_parity(xs in prop::collection::vec(-1000.0..1000.0f64, 2..40), period in 2usize..12) {
-            let once = replay(Zscore::new(period), &xs);
-            let twice = replay(Zscore::new(period), &xs);
-            for (a, b) in once.iter().zip(twice.iter()) {
-                prop_assert_eq!(a.is_nan(), b.is_nan());
-                if a.is_finite() && b.is_finite() {
-                    prop_assert!((a - b).abs() < 1e-9);
+            let got = replay(Zscore::new(period), &xs);
+            prop_assert_eq!(got.len(), xs.len());
+            for (i, &val) in got.iter().enumerate() {
+                if i + 1 < period {
+                    prop_assert!(val.is_nan());
+                } else {
+                    let w = &xs[i + 1 - period..=i];
+                    if w.iter().any(|v| v.is_nan()) {
+                        prop_assert!(val.is_nan());
+                    } else {
+                        let n = period as f64;
+                        let mean = w.iter().sum::<f64>() / n;
+                        let var = w.iter().map(|&v| (v - mean) * (v - mean)).sum::<f64>() / (n - 1.0);
+                        let std = var.sqrt();
+                        if std == 0.0 {
+                            prop_assert!(val.is_nan());
+                        } else {
+                            let exp = (xs[i] - mean) / std;
+                            prop_assert!((val - exp).abs() < 1e-9);
+                        }
+                    }
                 }
             }
         }

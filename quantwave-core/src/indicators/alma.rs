@@ -87,9 +87,7 @@ impl Next<f64> for ALMA {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_utils::{
-        assert_indicator_parity, check_batch_streaming_parity, load_gold_standard,
-    };
+    use crate::test_utils::{assert_indicator_parity, load_gold_standard};
     use proptest::prelude::*;
 
     #[test]
@@ -99,9 +97,29 @@ mod tests {
         assert_indicator_parity(alma, &case.input, &case.expected);
     }
 
-    fn alma_batch(data: Vec<f64>, period: usize, offset: f64, sigma: f64) -> Vec<f64> {
-        let mut alma = ALMA::new(period, offset, sigma);
-        data.into_iter().map(|x| alma.next(x)).collect()
+    fn alma_reference(data: &[f64], period: usize, offset: f64, sigma: f64) -> Vec<f64> {
+        let m = offset * (period as f64 - 1.0);
+        let s = period as f64 / sigma;
+        let raw_w: Vec<f64> = (0..period)
+            .map(|i| (-((i as f64 - m).powi(2) / (2.0 * s * s))).exp())
+            .collect();
+        let norm: f64 = raw_w.iter().sum();
+        let weights: Vec<f64> = raw_w.iter().map(|&w| w / norm).collect();
+
+        (0..data.len())
+            .map(|t| {
+                let start = t.saturating_add(1).saturating_sub(period);
+                let w = &data[start..=t];
+                let mut num = 0.0;
+                let mut den = 0.0;
+                for (i, &val) in w.iter().enumerate() {
+                    let wt = weights[i + period - w.len()];
+                    num += val * wt;
+                    den += wt;
+                }
+                num / den
+            })
+            .collect()
     }
 
     proptest! {
@@ -110,8 +128,12 @@ mod tests {
             let period = 9;
             let offset = 0.85;
             let sigma = 6.0;
-            let indicator = ALMA::new(period, offset, sigma);
-            check_batch_streaming_parity(input, indicator, |data| alma_batch(data, period, offset, sigma));
+            let mut indicator = ALMA::new(period, offset, sigma);
+            let streaming: Vec<f64> = input.iter().map(|&x| indicator.next(x)).collect();
+            let reference = alma_reference(&input, period, offset, sigma);
+            for (s, r) in streaming.iter().zip(reference.iter()) {
+                approx::assert_relative_eq!(s, r, epsilon = 1e-10);
+            }
         }
     }
 

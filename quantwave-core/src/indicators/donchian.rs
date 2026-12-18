@@ -123,37 +123,38 @@ mod tests {
         assert_eq!(l4, 7.0);
     }
 
-    fn donchian_batch(data: Vec<(f64, f64)>, period: usize) -> Vec<f64> {
-        let mut dc = DonchianChannels::new(period);
-        // We'll just return the middle band for parity check to simplify,
-        // or we could change the parity helper to handle tuples.
-        data.into_iter().map(|x| dc.next(x).1).collect()
+    fn donchian_reference(data: &[(f64, f64)], period: usize) -> Vec<(f64, f64, f64)> {
+        let mut out = Vec::with_capacity(data.len());
+        for i in 0..data.len() {
+            let start = i.saturating_add(1).saturating_sub(period);
+            let w = &data[start..=i];
+            let max_h = w.iter().map(|&(h, _)| h).fold(f64::NEG_INFINITY, f64::max);
+            let min_l = w.iter().map(|&(_, l)| l).fold(f64::INFINITY, f64::min);
+            out.push((max_h, 0.5 * (max_h + min_l), min_l));
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_donchian_parity(highs in prop::collection::vec(0.0..1000.0, 1..100), lows in prop::collection::vec(0.0..1000.0, 1..100)) {
+        fn test_donchian_parity(highs in prop::collection::vec(0.0f64..1000.0, 1..100), lows in prop::collection::vec(0.0f64..1000.0, 1..100)) {
             let len = highs.len().min(lows.len());
-            let highs: Vec<f64> = highs[..len].to_vec();
-            let lows: Vec<f64> = lows[..len].to_vec();
             let mut input = Vec::with_capacity(len);
             for i in 0..len {
                 let h = highs[i];
-                let l = lows[i].min(h); // Ensure low <= high
+                let l = lows[i].min(h);
                 input.push((h, l));
             }
 
             let period = 5;
             let mut dc = DonchianChannels::new(period);
-            let mut streaming_results = Vec::with_capacity(len);
-            for &val in &input {
-                streaming_results.push(dc.next(val).1);
-            }
+            let streaming_results: Vec<(f64, f64, f64)> = input.iter().map(|&v| dc.next(v)).collect();
+            let ref_results = donchian_reference(&input, period);
 
-            let batch_results = donchian_batch(input, period);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                assert_eq!(s, b);
+            for ((su, sm, sl), (ru, rm, rl)) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(su, ru, epsilon = 1e-12);
+                approx::assert_relative_eq!(sm, rm, epsilon = 1e-12);
+                approx::assert_relative_eq!(sl, rl, epsilon = 1e-12);
             }
         }
     }

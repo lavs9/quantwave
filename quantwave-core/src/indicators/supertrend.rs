@@ -342,40 +342,76 @@ mod tests {
         );
     }
 
-    fn supertrend_batch(
-        data: Vec<(f64, f64, f64)>,
+    fn supertrend_reference(
+        data: &[(f64, f64, f64)],
         period: usize,
         multiplier: f64,
     ) -> Vec<(f64, i8)> {
-        let mut st = SuperTrend::new(period, multiplier);
-        data.into_iter().map(|x| st.next(x)).collect()
+        let alpha_atr = 2.0 / (period as f64 + 1.0);
+        let mut out = Vec::with_capacity(data.len());
+        let mut prev_close: Option<f64> = None;
+        let mut prev_atr = None;
+        let mut prev_upper: Option<f64> = None;
+        let mut prev_lower: Option<f64> = None;
+        let mut dir: i8 = 1;
+
+        for &(high, low, close) in data {
+            let tr = match prev_close {
+                Some(pc) => (high - low).max((high - pc).abs()).max((low - pc).abs()),
+                None => high - low,
+            };
+            let atr = match prev_atr {
+                Some(p) => p + alpha_atr * (tr - p),
+                None => tr,
+            };
+            prev_atr = Some(atr);
+
+            let mid = 0.5 * (high + low);
+            let bu = mid + multiplier * atr;
+            let bl = mid - multiplier * atr;
+
+            let upper = match prev_upper {
+                Some(pu) if !(bu < pu || prev_close.unwrap_or(0.0) > pu) => pu,
+                _ => bu,
+            };
+            let lower = match prev_lower {
+                Some(pl) if !(bl > pl || prev_close.unwrap_or(0.0) < pl) => pl,
+                _ => bl,
+            };
+
+            if dir == -1 && close > upper {
+                dir = 1;
+            } else if dir == 1 && close < lower {
+                dir = -1;
+            }
+
+            let val = if dir == 1 { lower } else { upper };
+            prev_upper = Some(upper);
+            prev_lower = Some(lower);
+            prev_close = Some(close);
+            out.push((val, dir));
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_supertrend_parity(input in prop::collection::vec((0.0..100.0, 0.0..100.0, 0.0..100.0), 1..100)) {
+        fn test_supertrend_parity(input in prop::collection::vec((0.0f64..100.0, 0.0f64..100.0, 0.0f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (h, l, c) in input {
-                let h_f: f64 = h;
-                let l_f: f64 = l;
-                let c_f: f64 = c;
-                let high = h_f.max(l_f).max(c_f);
-                let low = l_f.min(h_f).min(c_f);
-                adj_input.push((high, low, c_f));
+                let high = h.max(l).max(c);
+                let low = l.min(h).min(c);
+                adj_input.push((high, low, c));
             }
 
             let period = 10;
             let multiplier = 3.0;
             let mut st = SuperTrend::new(period, multiplier);
-            let mut streaming_results = Vec::with_capacity(adj_input.len());
-            for &val in &adj_input {
-                streaming_results.push(st.next(val));
-            }
+            let streaming_results: Vec<(f64, i8)> = adj_input.iter().map(|&v| st.next(v)).collect();
+            let ref_results = supertrend_reference(&adj_input, period, multiplier);
 
-            let batch_results = supertrend_batch(adj_input, period, multiplier);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
                 assert_eq!(s.1, b.1);
             }
         }

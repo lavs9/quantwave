@@ -1,7 +1,7 @@
 {
   "indicator_count": 242,
-  "parity_proptest_count": 237,
-  "exemption_count": 7,
+  "parity_proptest_count": 239,
+  "exemption_count": 4,
   "gap_count": 0,
   "gaps": [],
   "indicators": [
@@ -1472,8 +1472,8 @@
     {
       "slug": "recursive_median_oscillator",
       "source_file": "recursive_median",
-      "parity_proptest": null,
-      "exempt": true,
+      "parity_proptest": "quantwave-core/src/indicators/recursive_median.rs",
+      "exempt": false,
       "gold_gap": null,
       "status": "ok"
     },
@@ -1872,8 +1872,8 @@
     {
       "slug": "vwap",
       "source_file": "vwap",
-      "parity_proptest": null,
-      "exempt": true,
+      "parity_proptest": "quantwave-core/src/indicators/vwap.rs",
+      "exempt": false,
       "gold_gap": null,
       "status": "ok"
     },
@@ -1904,8 +1904,8 @@
     {
       "slug": "wma",
       "source_file": "smoothing",
-      "parity_proptest": "quantwave-core/src/indicators/incremental/talib_wma.rs",
-      "exempt": true,
+      "parity_proptest": "quantwave-core/src/indicators/smoothing.rs",
+      "exempt": false,
       "gold_gap": null,
       "status": "ok"
     },

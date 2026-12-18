@@ -275,6 +275,28 @@ mod tests {
         approx::assert_relative_eq!(wma.next(3.0), 2.3333333333, epsilon = 1e-6); // (1*1 + 2*2 + 3*3)/6 = 14/6 = 2.333
         approx::assert_relative_eq!(wma.next(4.0), 3.3333333333, epsilon = 1e-6); // (2*1 + 3*2 + 4*3)/6 = (2+6+12)/6 = 20/6 = 3.333
     }
+
+    proptest::proptest! {
+        #[test]
+        fn test_wma_parity(
+            xs in proptest::collection::vec(1.0f64..1000.0, 2..60),
+            period in 2usize..20,
+        ) {
+            let mut wma = WMA::new(period);
+            for i in 0..xs.len() {
+                let got = wma.next(xs[i]);
+                let start = i.saturating_add(1).saturating_sub(period);
+                let w = &xs[start..=i];
+                let (mut num, mut den) = (0.0, 0.0);
+                for (k, &v) in w.iter().enumerate() {
+                    let wt = (k + 1) as f64;
+                    num += wt * v;
+                    den += wt;
+                }
+                approx::assert_relative_eq!(got, num / den, epsilon = 1e-10);
+            }
+        }
+    }
 }
 
 pub const SMA_METADATA: IndicatorMetadata = IndicatorMetadata {
