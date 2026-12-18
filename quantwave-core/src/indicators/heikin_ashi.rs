@@ -94,38 +94,44 @@ mod tests {
         }
     }
 
-    fn heikin_ashi_batch(data: Vec<(f64, f64, f64, f64)>) -> Vec<(f64, f64, f64, f64)> {
-        let mut ha = HeikinAshi::new();
-        data.into_iter().map(|x| ha.next(x)).collect()
+    fn heikin_ashi_reference(data: &[(f64, f64, f64, f64)]) -> Vec<(f64, f64, f64, f64)> {
+        let mut out = Vec::with_capacity(data.len());
+        let mut prev_o: Option<f64> = None;
+        let mut prev_c: Option<f64> = None;
+        for &(o, h, l, c) in data {
+            let ha_c = 0.25 * (o + h + l + c);
+            let ha_o = match (prev_o, prev_c) {
+                (Some(po), Some(pc)) => 0.5 * (po + pc),
+                _ => 0.5 * (o + c),
+            };
+            let ha_h = h.max(ha_o).max(ha_c);
+            let ha_l = l.min(ha_o).min(ha_c);
+            prev_o = Some(ha_o);
+            prev_c = Some(ha_c);
+            out.push((ha_o, ha_h, ha_l, ha_c));
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_heikin_ashi_parity(input in prop::collection::vec((0.0..100.0, 0.0..100.0, 0.0..100.0, 0.0..100.0), 1..100)) {
+        fn test_heikin_ashi_parity(input in prop::collection::vec((0.0f64..100.0, 0.0f64..100.0, 0.0f64..100.0, 0.0f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (o, h, l, c) in input {
-                let o_f: f64 = o;
-                let h_f: f64 = h;
-                let l_f: f64 = l;
-                let c_f: f64 = c;
-                let high = h_f.max(o_f).max(l_f).max(c_f);
-                let low = l_f.min(o_f).min(h_f).min(c_f);
-                adj_input.push((o_f, high, low, c_f));
+                let high = h.max(o).max(l).max(c);
+                let low = l.min(o).min(h).min(c);
+                adj_input.push((o, high, low, c));
             }
 
             let mut ha = HeikinAshi::new();
-            let mut streaming_results = Vec::with_capacity(adj_input.len());
-            for &val in &adj_input {
-                streaming_results.push(ha.next(val));
-            }
+            let streaming_results: Vec<_> = adj_input.iter().map(|&v| ha.next(v)).collect();
+            let ref_results = heikin_ashi_reference(&adj_input);
 
-            let batch_results = heikin_ashi_batch(adj_input);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.3, b.3, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.3, b.3, epsilon = 1e-10);
             }
         }
     }

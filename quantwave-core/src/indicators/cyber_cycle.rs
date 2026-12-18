@@ -100,22 +100,45 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    fn cyber_cycle_batch(data: &[f64], length: usize) -> Vec<(f64, f64)> {
-        let mut cc = CyberCycle::new(length);
-        data.iter().map(|&x| cc.next(x)).collect()
+    fn cyber_cycle_reference(data: &[f64], length: usize) -> Vec<(f64, f64)> {
+        let alpha = 2.0 / (length as f64 + 1.0);
+        let c1 = (1.0 - 0.5 * alpha).powi(2);
+        let c2 = 2.0 * (1.0 - alpha);
+        let c3 = (1.0 - alpha).powi(2);
+        let mut out = Vec::with_capacity(data.len());
+        let mut smooth = vec![0.0; data.len()];
+        let mut cc = vec![0.0; data.len()];
+
+        for t in 0..data.len() {
+            let x0 = data[t];
+            let x1 = if t >= 1 { data[t - 1] } else { 0.0 };
+            let x2 = if t >= 2 { data[t - 2] } else { 0.0 };
+            let x3 = if t >= 3 { data[t - 3] } else { 0.0 };
+            smooth[t] = (x0 + 2.0 * x1 + 2.0 * x2 + x3) / 6.0;
+
+            let trigger = if t >= 1 { cc[t - 1] } else { 0.0 };
+            cc[t] = if t < 6 {
+                (x0 - 2.0 * x1 + x2) / 4.0
+            } else {
+                c1 * (smooth[t] - 2.0 * smooth[t - 1] + smooth[t - 2]) + c2 * cc[t - 1]
+                    - c3 * cc[t - 2]
+            };
+            out.push((cc[t], trigger));
+        }
+        out
     }
 
     proptest! {
         #[test]
-        fn test_cyber_cycle_parity(input in prop::collection::vec(0.1..100.0, 1..100)) {
+        fn test_cyber_cycle_parity(input in prop::collection::vec(0.1f64..100.0, 1..100)) {
             let length = 14;
             let mut streaming_cc = CyberCycle::new(length);
             let streaming_results: Vec<(f64, f64)> = input.iter().map(|&x| streaming_cc.next(x)).collect();
-            let batch_results = cyber_cycle_batch(&input, length);
+            let ref_results = cyber_cycle_reference(&input, length);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
             }
         }
     }

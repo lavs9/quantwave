@@ -105,46 +105,63 @@ mod tests {
         }
     }
 
-    fn tema_batch(data: Vec<f64>, period: usize) -> Vec<f64> {
-        let mut tema = TEMA::new(period);
-        data.into_iter().map(|x| tema.next(x)).collect()
+    fn ema_reference(data: &[f64], period: usize) -> Vec<f64> {
+        let alpha = 2.0 / (period as f64 + 1.0);
+        let mut out = Vec::with_capacity(data.len());
+        let mut prev: Option<f64> = None;
+        for &x in data {
+            let v = match prev {
+                Some(p) => p + alpha * (x - p),
+                None => x,
+            };
+            prev = Some(v);
+            out.push(v);
+        }
+        out
     }
 
-    fn zlema_batch(data: Vec<f64>, period: usize) -> Vec<f64> {
-        let mut zlema = ZLEMA::new(period);
-        data.into_iter().map(|x| zlema.next(x)).collect()
+    fn tema_reference(data: &[f64], period: usize) -> Vec<f64> {
+        let e1 = ema_reference(data, period);
+        let e2 = ema_reference(&e1, period);
+        let e3 = ema_reference(&e2, period);
+        e1.iter()
+            .zip(e2.iter())
+            .zip(e3.iter())
+            .map(|((&a, &b), &c)| 3.0 * a - 3.0 * b + c)
+            .collect()
+    }
+
+    fn zlema_reference(data: &[f64], period: usize) -> Vec<f64> {
+        let e1 = ema_reference(data, period);
+        let e2 = ema_reference(&e1, period);
+        e1.iter()
+            .zip(e2.iter())
+            .map(|(&a, &b)| 2.0 * a - b)
+            .collect()
     }
 
     proptest! {
         #[test]
-        fn test_tema_parity(input in prop::collection::vec(0.0..1000.0, 1..100)) {
+        fn test_tema_parity(input in prop::collection::vec(0.0f64..1000.0, 1..100)) {
             let period = 14;
             let mut tema = TEMA::new(period);
-            let mut streaming_results = Vec::with_capacity(input.len());
-            for &val in &input {
-                streaming_results.push(tema.next(val));
-            }
+            let streaming_results: Vec<f64> = input.iter().map(|&v| tema.next(v)).collect();
+            let ref_results = tema_reference(&input, period);
 
-            let batch_results = tema_batch(input, period);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
             }
         }
 
         #[test]
-        fn test_zlema_parity(input in prop::collection::vec(0.0..1000.0, 1..100)) {
+        fn test_zlema_parity(input in prop::collection::vec(0.0f64..1000.0, 1..100)) {
             let period = 14;
             let mut zlema = ZLEMA::new(period);
-            let mut streaming_results = Vec::with_capacity(input.len());
-            for &val in &input {
-                streaming_results.push(zlema.next(val));
-            }
+            let streaming_results: Vec<f64> = input.iter().map(|&v| zlema.next(v)).collect();
+            let ref_results = zlema_reference(&input, period);
 
-            let batch_results = zlema_batch(input, period);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
             }
         }
     }

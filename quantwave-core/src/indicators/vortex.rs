@@ -128,36 +128,54 @@ mod tests {
         }
     }
 
-    fn vortex_batch(data: Vec<(f64, f64, f64)>, period: usize) -> Vec<(f64, f64)> {
-        let mut vi = VortexIndicator::new(period);
-        data.into_iter().map(|x| vi.next(x)).collect()
+    fn vortex_reference(data: &[(f64, f64, f64)], period: usize) -> Vec<(f64, f64)> {
+        let mut triples = Vec::with_capacity(data.len());
+        for i in 0..data.len() {
+            if i == 0 {
+                triples.push((0.0, 0.0, 0.0));
+            } else {
+                let (h, l, _) = data[i];
+                let (ph, pl, pc) = data[i - 1];
+                let vmp = (h - pl).abs();
+                let vmm = (l - ph).abs();
+                let tr = (h - l).max((h - pc).abs()).max((l - pc).abs());
+                triples.push((vmp, vmm, tr));
+            }
+        }
+        (0..data.len())
+            .map(|i| {
+                let start = i.saturating_add(1).saturating_sub(period);
+                let w = &triples[start..=i];
+                let sum_vmp: f64 = w.iter().map(|&(a, _, _)| a).sum();
+                let sum_vmm: f64 = w.iter().map(|&(_, b, _)| b).sum();
+                let sum_tr: f64 = w.iter().map(|&(_, _, t)| t).sum();
+                if sum_tr == 0.0 {
+                    (1.0, 1.0)
+                } else {
+                    (sum_vmp / sum_tr, sum_vmm / sum_tr)
+                }
+            })
+            .collect()
     }
 
     proptest! {
         #[test]
-        fn test_vortex_parity(input in prop::collection::vec((0.0..100.0, 0.0..100.0, 0.0..100.0), 1..100)) {
+        fn test_vortex_parity(input in prop::collection::vec((0.0f64..100.0, 0.0f64..100.0, 0.0f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (h, l, c) in input {
-                let h_f: f64 = h;
-                let l_f: f64 = l;
-                let c_f: f64 = c;
-                let high = h_f.max(l_f).max(c_f);
-                let low = l_f.min(h_f).min(c_f);
-                adj_input.push((high, low, c_f));
+                let high = h.max(l).max(c);
+                let low = l.min(h).min(c);
+                adj_input.push((high, low, c));
             }
 
             let period = 14;
             let mut vi = VortexIndicator::new(period);
-            let mut streaming_results = Vec::with_capacity(adj_input.len());
-            for &val in &adj_input {
-                streaming_results.push(vi.next(val));
-            }
+            let streaming_results: Vec<_> = adj_input.iter().map(|&v| vi.next(v)).collect();
+            let ref_results = vortex_reference(&adj_input, period);
 
-            let batch_results = vortex_batch(adj_input, period);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
             }
         }
     }

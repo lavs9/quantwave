@@ -82,44 +82,51 @@ mod tests {
         }
     }
 
-    fn ichimoku_batch(
-        data: Vec<(f64, f64)>,
+    fn midpoint_hl(data: &[(f64, f64)], idx: usize, period: usize) -> f64 {
+        let start = idx.saturating_add(1).saturating_sub(period);
+        let w = &data[start..=idx];
+        let hh = w.iter().map(|&(h, _)| h).fold(f64::NEG_INFINITY, f64::max);
+        let ll = w.iter().map(|&(_, l)| l).fold(f64::INFINITY, f64::min);
+        0.5 * (hh + ll)
+    }
+
+    fn ichimoku_reference(
+        data: &[(f64, f64)],
         p1: usize,
         p2: usize,
         p3: usize,
     ) -> Vec<(f64, f64, f64, f64)> {
-        let mut ic = IchimokuCloud::new(p1, p2, p3);
-        data.into_iter().map(|x| ic.next(x)).collect()
+        (0..data.len())
+            .map(|i| {
+                let t = midpoint_hl(data, i, p1);
+                let k = midpoint_hl(data, i, p2);
+                let sa = 0.5 * (t + k);
+                let sb = midpoint_hl(data, i, p3);
+                (t, k, sa, sb)
+            })
+            .collect()
     }
 
     proptest! {
         #[test]
-        fn test_ichimoku_parity(input in prop::collection::vec((0.0..100.0, 0.0..100.0), 1..100)) {
+        fn test_ichimoku_parity(input in prop::collection::vec((0.0f64..100.0, 0.0f64..100.0), 1..100)) {
             let mut adj_input = Vec::with_capacity(input.len());
             for (h, l) in input {
-                let h_f: f64 = h;
-                let l_f: f64 = l;
-                let high = h_f.max(l_f);
-                let low = l_f.min(h_f);
+                let high = h.max(l);
+                let low = l.min(h);
                 adj_input.push((high, low));
             }
 
-            let p1 = 9;
-            let p2 = 26;
-            let p3 = 52;
+            let (p1, p2, p3) = (9, 26, 52);
             let mut ic = IchimokuCloud::new(p1, p2, p3);
-            let mut streaming_results = Vec::with_capacity(adj_input.len());
-            for &val in &adj_input {
-                streaming_results.push(ic.next(val));
-            }
+            let streaming_results: Vec<_> = adj_input.iter().map(|&v| ic.next(v)).collect();
+            let ref_results = ichimoku_reference(&adj_input, p1, p2, p3);
 
-            let batch_results = ichimoku_batch(adj_input, p1, p2, p3);
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.3, b.3, epsilon = 1e-6);
+            for (s, b) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.3, b.3, epsilon = 1e-10);
             }
         }
     }
