@@ -93,14 +93,50 @@ mod tests {
         }
     }
 
-    fn wavetrend_batch(
-        data: Vec<(f64, f64, f64)>,
+    fn wavetrend_reference(
+        data: &[(f64, f64, f64)],
         n1: usize,
         n2: usize,
         n3: usize,
     ) -> Vec<(f64, f64)> {
-        let mut wt = WaveTrend::new(n1, n2, n3);
-        data.into_iter().map(|x| wt.next(x)).collect()
+        let a1 = 2.0 / (n1 as f64 + 1.0);
+        let a2 = 2.0 / (n2 as f64 + 1.0);
+        let mut esa = 0.0;
+        let mut d = 0.0;
+        let mut wt1 = 0.0;
+        let mut wt1_hist = Vec::with_capacity(data.len());
+        let mut out = Vec::with_capacity(data.len());
+
+        for (i, &(high, low, close)) in data.iter().enumerate() {
+            let ap = (high + low + close) / 3.0;
+            esa = if i == 0 {
+                ap
+            } else {
+                a1 * ap + (1.0 - a1) * esa
+            };
+            let d_raw = (ap - esa).abs();
+            d = if i == 0 {
+                d_raw
+            } else {
+                a1 * d_raw + (1.0 - a1) * d
+            };
+            let ci = if d != 0.0 {
+                (ap - esa) / (0.015 * d)
+            } else {
+                0.0
+            };
+            wt1 = if i == 0 {
+                ci
+            } else {
+                a2 * ci + (1.0 - a2) * wt1
+            };
+            wt1_hist.push(wt1);
+            let start = (i + 1).saturating_sub(n3);
+            let win = &wt1_hist[start..=i];
+            let wt2 = win.iter().sum::<f64>() / win.len() as f64;
+            out.push((wt1, wt2));
+        }
+        out
     }
 
     proptest! {
@@ -125,11 +161,11 @@ mod tests {
                 streaming_results.push(wt.next(val));
             }
 
-            let batch_results = wavetrend_batch(adj_input, n1, n2, n3);
+            let ref_results = wavetrend_reference(&adj_input, n1, n2, n3);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.1, r.1, epsilon = 1e-6);
             }
         }
     }

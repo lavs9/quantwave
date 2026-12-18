@@ -89,9 +89,22 @@ mod tests {
         }
     }
 
-    fn pivot_batch(data: Vec<(f64, f64, f64)>) -> Vec<(f64, f64, f64, f64, f64)> {
-        let mut pivot = PivotPoints::new();
-        data.into_iter().map(|x| pivot.next(x)).collect()
+    fn pivot_reference(data: &[(f64, f64, f64)]) -> Vec<(f64, f64, f64, f64, f64)> {
+        let mut out = Vec::with_capacity(data.len());
+        for i in 0..data.len() {
+            if i == 0 {
+                out.push((0.0, 0.0, 0.0, 0.0, 0.0));
+            } else {
+                let (ph, pl, pc) = data[i - 1];
+                let p = (ph + pl + pc) / 3.0;
+                let r1 = (p * 2.0) - pl;
+                let s1 = (p * 2.0) - ph;
+                let r2 = p + (ph - pl);
+                let s2 = p - (ph - pl);
+                out.push((p, r1, s1, r2, s2));
+            }
+        }
+        out
     }
 
     proptest! {
@@ -113,14 +126,14 @@ mod tests {
                 streaming_results.push(pivot.next(val));
             }
 
-            let batch_results = pivot_batch(adj_input);
+            let ref_results = pivot_reference(&adj_input);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.3, b.3, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.4, b.4, epsilon = 1e-6);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.1, r.1, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.2, r.2, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.3, r.3, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.4, r.4, epsilon = 1e-6);
             }
         }
     }

@@ -129,15 +129,56 @@ mod tests {
         assert_eq!(lower, 78.4);
     }
 
-    fn sve_volatility_bands_batch(
+    fn wma_at(series: &[f64], idx: usize, period: usize) -> f64 {
+        let start = (idx + 1).saturating_sub(period);
+        let win = &series[start..=idx];
+        let mut weighted_sum = 0.0;
+        let mut weight_total = 0.0;
+        for (j, &val) in win.iter().enumerate() {
+            let w = (j + 1) as f64;
+            weighted_sum += val * w;
+            weight_total += w;
+        }
+        weighted_sum / weight_total
+    }
+
+    fn sve_volatility_bands_reference(
         data: &[(f64, f64, f64)],
         period: usize,
         dev: f64,
         adj: f64,
         mid_len: usize,
     ) -> Vec<(f64, f64, f64)> {
-        let mut sve = SVEVolatilityBands::new(period, dev, adj, mid_len);
-        data.iter().map(|&x| sve.next(x)).collect()
+        let tr_period = period * 2 - 1;
+        let mut trs = Vec::with_capacity(data.len());
+        let mut closes = Vec::with_capacity(data.len());
+        let mut typicals = Vec::with_capacity(data.len());
+        let mut out = Vec::with_capacity(data.len());
+
+        for (i, &(high, low, close)) in data.iter().enumerate() {
+            let tr = if i == 0 {
+                high - low
+            } else {
+                let pc = data[i - 1].2;
+                high.max(pc) - low.min(pc)
+            };
+            trs.push(tr);
+            closes.push(close);
+            typicals.push((high + low + close) / 3.0);
+
+            let tr_start = (i + 1).saturating_sub(tr_period);
+            let tr_win = &trs[tr_start..=i];
+            let ma_tr = tr_win.iter().sum::<f64>() / tr_win.len() as f64;
+
+            let wtd_avg_val = wma_at(&closes, i, period);
+            let mid_line = wma_at(&typicals, i, mid_len);
+
+            let atr_val = ma_tr * dev;
+            let upper = wtd_avg_val + wtd_avg_val * (atr_val / close);
+            let lower = wtd_avg_val - wtd_avg_val * (atr_val * adj / close);
+            out.push((upper, mid_line, lower));
+        }
+        out
     }
 
     proptest! {
@@ -160,12 +201,13 @@ mod tests {
 
             let mut sve = SVEVolatilityBands::new(period, dev, adj, mid_len);
             let streaming_results: Vec<(f64, f64, f64)> = adj_input.iter().map(|&x| sve.next(x)).collect();
-            let batch_results = sve_volatility_bands_batch(&adj_input, period, dev, adj, mid_len);
+            let ref_results =
+                sve_volatility_bands_reference(&adj_input, period, dev, adj, mid_len);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-6);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.1, r.1, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.2, r.2, epsilon = 1e-6);
             }
         }
     }

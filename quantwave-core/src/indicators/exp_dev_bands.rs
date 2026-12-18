@@ -158,14 +158,46 @@ mod tests {
         approx::assert_relative_eq!(upper, 105.95238, epsilon = 1e-4);
     }
 
-    fn exp_dev_bands_batch(
+    fn exp_dev_bands_reference(
         data: &[f64],
         period: usize,
         multiplier: f64,
         baseline: ExpDevBaseline,
     ) -> Vec<(f64, f64, f64)> {
-        let mut edb = ExpDevBands::new(period, multiplier, baseline);
-        data.iter().map(|&x| edb.next(x)).collect()
+        let alpha = 2.0 / (period as f64 + 1.0);
+        let mut ema_basis = 0.0;
+        let mut exp_dev = 0.0;
+        let mut out = Vec::with_capacity(data.len());
+
+        for (i, &price) in data.iter().enumerate() {
+            let basis = match baseline {
+                ExpDevBaseline::Sma => {
+                    let start = (i + 1).saturating_sub(period);
+                    let win = &data[start..=i];
+                    win.iter().sum::<f64>() / win.len() as f64
+                }
+                ExpDevBaseline::Ema => {
+                    ema_basis = if i == 0 {
+                        price
+                    } else {
+                        alpha * price + (1.0 - alpha) * ema_basis
+                    };
+                    ema_basis
+                }
+            };
+            let dev = (basis - price).abs();
+            exp_dev = if i == 0 {
+                dev
+            } else {
+                alpha * dev + (1.0 - alpha) * exp_dev
+            };
+            out.push((
+                basis + exp_dev * multiplier,
+                basis,
+                basis - exp_dev * multiplier,
+            ));
+        }
+        out
     }
 
     proptest! {
@@ -177,12 +209,12 @@ mod tests {
 
             let mut edb = ExpDevBands::new(period, multiplier, baseline);
             let streaming_results: Vec<(f64, f64, f64)> = input.iter().map(|&x| edb.next(x)).collect();
-            let batch_results = exp_dev_bands_batch(&input, period, multiplier, baseline);
+            let ref_results = exp_dev_bands_reference(&input, period, multiplier, baseline);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-6);
-                approx::assert_relative_eq!(s.2, b.2, epsilon = 1e-6);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.1, r.1, epsilon = 1e-6);
+                approx::assert_relative_eq!(s.2, r.2, epsilon = 1e-6);
             }
         }
     }

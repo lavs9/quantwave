@@ -98,9 +98,22 @@ mod tests {
         }
     }
 
-    fn fractals_batch(data: Vec<(f64, f64)>) -> Vec<(bool, bool)> {
-        let mut fractals = BillWilliamsFractals::new();
-        data.into_iter().map(|x| fractals.next(x)).collect()
+    fn fractals_reference(data: &[(f64, f64)]) -> Vec<(bool, bool)> {
+        let mut out = Vec::with_capacity(data.len());
+        for i in 0..data.len() {
+            if i < 4 {
+                out.push((false, false));
+                continue;
+            }
+            let h2 = data[i - 2].0;
+            let l2 = data[i - 2].1;
+            let bearish =
+                h2 > data[i - 4].0 && h2 > data[i - 3].0 && h2 > data[i - 1].0 && h2 > data[i].0;
+            let bullish =
+                l2 < data[i - 4].1 && l2 < data[i - 3].1 && l2 < data[i - 1].1 && l2 < data[i].1;
+            out.push((bearish, bullish));
+        }
+        out
     }
 
     proptest! {
@@ -121,11 +134,11 @@ mod tests {
                 streaming_results.push(fractals.next(val));
             }
 
-            let batch_results = fractals_batch(adj_input);
+            let ref_results = fractals_reference(&adj_input);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                assert_eq!(s.0, b.0);
-                assert_eq!(s.1, b.1);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                assert_eq!(s.0, r.0);
+                assert_eq!(s.1, r.1);
             }
         }
     }
