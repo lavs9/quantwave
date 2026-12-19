@@ -7,7 +7,7 @@ QuantWave's primary credibility claim is **correctness**: one mathematical imple
 ## Coverage snapshot
 
 <!-- VALIDATION:STATS:START -->
-**Last updated:** 2026-12-18T05:25:22Z (UTC)
+**Last updated:** 2026-12-19T03:25:52Z (UTC)
 
 | Metric | Count | Source |
 |--------|------:|--------|
@@ -24,7 +24,7 @@ QuantWave's primary credibility claim is **correctness**: one mathematical imple
 | `check_batch_streaming_parity` call sites | 2 | indicator modules |
 | TA-Lib parity test functions | 134 | `test_*_talib_parity.rs` |
 | Indicators with proptest parity (CI-enforced) | **239** | `check_indicator_parity_coverage.py` |
-| Reviewed parity exemptions | 4 | `parity_exemptions.toml` |
+| Reviewed parity exemptions | 3 | `parity_exemptions.toml` |
 
 Regenerate: `python scripts/collect_validation_stats.py && python scripts/render_validation_docs.py`
 <!-- VALIDATION:STATS:END -->

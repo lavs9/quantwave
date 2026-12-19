@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T05:25:22Z",
+  "generated_at": "2026-12-19T03:25:52Z",
   "indicator_count": 242,
   "metadata_with_gold_file": 222,
   "gold_fixture_count": 28,
@@ -45,6 +45,6 @@
   "batch_streaming_parity_checks": 2,
   "talib_parity_test_fns": 134,
   "parity_proptest_indicators": 239,
-  "parity_exemptions": 4,
+  "parity_exemptions": 3,
   "parity_gaps": 0
 }
