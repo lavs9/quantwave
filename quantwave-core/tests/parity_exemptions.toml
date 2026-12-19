@@ -12,7 +12,3 @@ reason = "Lambda-emission HMM validated in quantwave-core/tests/hmm_lambda_gold.
 [[exemption]]
 slug = "hmm_forecast"
 reason = "Forecast/decode stats validated in quantwave-core/tests/hmm_forecast_gold.rs; batch path is offline analytics, not bar-by-bar Next parity."
-
-[[exemption]]
-slug = "volume_profile"
-reason = "VolumeProfile POC histogram uses windowed state; streaming/batch proptest pending (basic unit test only)."

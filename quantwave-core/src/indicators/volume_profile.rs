@@ -1043,21 +1043,146 @@ mod tests {
         assert!(vp.current_bins().is_empty());
     }
 
-    // Batch simulation function for parity assertion
-    fn volume_profile_batch(
+    fn volume_profile_reference(
         bars: &[(f64, f64, f64, f64)],
         period: usize,
         bins: usize,
     ) -> Vec<VolumeProfileState> {
-        let mut vp = VolumeProfile::new(period, bins);
-        bars.iter().map(|&bar| vp.next(bar)).collect()
+        let mut out = Vec::with_capacity(bars.len());
+        let num_bins_f = bins as f64;
+
+        for i in 0..bars.len() {
+            let start = (i + 1).saturating_sub(period);
+            let window = &bars[start..=i];
+
+            let mut min_low = f64::INFINITY;
+            let mut max_high = f64::NEG_INFINITY;
+            let mut total_vol = 0.0;
+            for &(h, l, _, v) in window {
+                let (h, l) = if h < l { (l, h) } else { (h, l) };
+                min_low = min_low.min(l);
+                max_high = max_high.max(h);
+                if v.is_finite() && v > 0.0 {
+                    total_vol += v;
+                }
+            }
+
+            if (max_high - min_low).abs() < 1e-12 {
+                out.push(VolumeProfileState {
+                    poc: min_low,
+                    vah: min_low,
+                    val: min_low,
+                    profile_high: min_low,
+                    profile_low: min_low,
+                    total_volume: total_vol,
+                    bar_index: i,
+                });
+                continue;
+            }
+
+            let bin_size = (max_high - min_low) / num_bins_f;
+            let mut hist = vec![0.0; bins];
+            for &(h_raw, l_raw, _, v) in window {
+                if !v.is_finite() || v <= 0.0 {
+                    continue;
+                }
+                let (h, l) = if h_raw < l_raw {
+                    (l_raw, h_raw)
+                } else {
+                    (h_raw, l_raw)
+                };
+                let bar_range = h - l;
+                if bar_range <= 1e-12 || !bar_range.is_finite() {
+                    let mid = 0.5 * (h + l);
+                    let idx = ((mid - min_low) / bin_size)
+                        .floor()
+                        .clamp(0.0, num_bins_f - 1.0) as usize;
+                    hist[idx] += v;
+                } else {
+                    let s_idx = ((l - min_low) / bin_size)
+                        .floor()
+                        .clamp(0.0, num_bins_f - 1.0) as usize;
+                    let e_idx = ((h - min_low) / bin_size)
+                        .floor()
+                        .clamp(0.0, num_bins_f - 1.0) as usize;
+                    for (idx, bucket) in hist.iter_mut().enumerate().take(e_idx + 1).skip(s_idx) {
+                        let b_lo = min_low + idx as f64 * bin_size;
+                        let b_hi = b_lo + bin_size;
+                        let overlap = (h.min(b_hi) - l.max(b_lo)).max(0.0);
+                        if overlap > 0.0 {
+                            *bucket += v * (overlap / bar_range);
+                        }
+                    }
+                }
+            }
+
+            let mut poc_idx = 0usize;
+            let mut max_v = -1.0;
+            for (idx, &hv) in hist.iter().enumerate() {
+                if hv > max_v {
+                    max_v = hv;
+                    poc_idx = idx;
+                }
+            }
+            let poc = min_low + (poc_idx as f64 + 0.5) * bin_size;
+
+            let target = total_vol * 0.70;
+            let (mut va_lo, mut va_hi) = (poc_idx, poc_idx);
+            let mut va_vol = hist[poc_idx];
+            while va_vol < target && (va_lo > 0 || va_hi + 1 < bins) {
+                let up = va_hi + 1 < bins;
+                let down = va_lo > 0;
+                match (up, down) {
+                    (true, true) => {
+                        let vu = hist[va_hi + 1];
+                        let vd = hist[va_lo - 1];
+                        if vu > vd {
+                            va_hi += 1;
+                            va_vol += vu;
+                        } else if vd > vu {
+                            va_lo -= 1;
+                            va_vol += vd;
+                        } else {
+                            va_hi += 1;
+                            va_lo -= 1;
+                            va_vol += vu + vd;
+                        }
+                    }
+                    (true, false) => {
+                        va_hi += 1;
+                        va_vol += hist[va_hi];
+                    }
+                    (false, true) => {
+                        va_lo -= 1;
+                        va_vol += hist[va_lo];
+                    }
+                    (false, false) => break,
+                }
+            }
+
+            let val = (min_low + va_lo as f64 * bin_size).min(poc);
+            let vah = (min_low + (va_hi + 1) as f64 * bin_size)
+                .min(max_high)
+                .max(poc);
+
+            out.push(VolumeProfileState {
+                poc,
+                vah,
+                val,
+                profile_high: max_high,
+                profile_low: min_low,
+                total_volume: total_vol,
+                bar_index: i,
+            });
+        }
+        out
     }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(50))]
 
         #[test]
-        fn proptest_streaming_batch_parity(
+        fn test_volume_profile_parity(
             bars in prop::collection::vec(
                 (50.0..150.0, 1.0..50.0, 0.0..100.0, 10.0..1000.0)
                     .prop_map(|(base, span, offset, vol)| {
@@ -1072,20 +1197,23 @@ mod tests {
             let period = 10;
             let bins = 20;
 
-            // Batch run
-            let batch_results = volume_profile_batch(&bars, period, bins);
+            let ref_results = volume_profile_reference(&bars, period, bins);
 
-            // Streaming run
             let mut streaming_vp = VolumeProfile::new(period, bins);
             let mut streaming_results = Vec::with_capacity(bars.len());
             for &bar in &bars {
                 streaming_results.push(streaming_vp.next(bar));
             }
 
-            // Assert bit-for-bit parity
-            prop_assert_eq!(batch_results.len(), streaming_results.len());
-            for (b, s) in batch_results.iter().zip(streaming_results.iter()) {
-                prop_assert_eq!(b, s);
+            prop_assert_eq!(ref_results.len(), streaming_results.len());
+            for (r, s) in ref_results.iter().zip(streaming_results.iter()) {
+                assert_relative_eq!(s.poc, r.poc, epsilon = 1e-9);
+                assert_relative_eq!(s.vah, r.vah, epsilon = 1e-9);
+                assert_relative_eq!(s.val, r.val, epsilon = 1e-9);
+                assert_relative_eq!(s.profile_high, r.profile_high, epsilon = 1e-9);
+                assert_relative_eq!(s.profile_low, r.profile_low, epsilon = 1e-9);
+                assert_relative_eq!(s.total_volume, r.total_volume, epsilon = 1e-9);
+                prop_assert_eq!(s.bar_index, r.bar_index);
 
                 // Invariant checks
                 prop_assert!(s.val <= s.poc, "VAL ({}) must be <= POC ({})", s.val, s.poc);

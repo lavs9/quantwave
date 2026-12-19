@@ -201,8 +201,71 @@ mod tests {
         assert_eq!(cols[0].boxes, 3);
     }
 
+    fn point_figure_reference(
+        closes: &[f64],
+        box_size: f64,
+        reversal: u32,
+    ) -> Vec<PointFigureColumn> {
+        if box_size <= 0.0 {
+            return Vec::new();
+        }
+        let rev = reversal.max(1) as i64;
+        let idxs: Vec<i64> = closes
+            .iter()
+            .copied()
+            .filter(|c| c.is_finite())
+            .map(|c| (c / box_size).floor() as i64)
+            .collect();
+        let Some(&first) = idxs.first() else {
+            return Vec::new();
+        };
+
+        let mut dir = 0i8;
+        let (mut lo, mut hi) = (first, first);
+        let mut out = Vec::new();
+
+        for &idx in &idxs[1..] {
+            match dir {
+                0 if idx > hi => {
+                    dir = 1;
+                    hi = idx;
+                }
+                0 if idx < lo => {
+                    dir = -1;
+                    lo = idx;
+                }
+                1 if idx > hi => hi = idx,
+                1 if idx <= hi - rev => {
+                    out.push(PointFigureColumn {
+                        top: hi as f64 * box_size,
+                        bottom: lo as f64 * box_size,
+                        direction: 1,
+                        boxes: (hi - lo) as u32,
+                    });
+                    hi -= 1;
+                    lo = idx;
+                    dir = -1;
+                }
+                -1 if idx < lo => lo = idx,
+                -1 if idx >= lo + rev => {
+                    out.push(PointFigureColumn {
+                        top: hi as f64 * box_size,
+                        bottom: lo as f64 * box_size,
+                        direction: -1,
+                        boxes: (hi - lo) as u32,
+                    });
+                    lo += 1;
+                    hi = idx;
+                    dir = 1;
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
     proptest! {
-        // Streaming (one at a time) must equal batch (fold).
+        // Streaming (one at a time) must equal batch (fold) and the box-index reference.
         #[test]
         fn streaming_equals_batch(
             closes in prop::collection::vec(0.0f64..1000.0, 1..200),
@@ -217,7 +280,9 @@ mod tests {
                     streamed.push(col);
                 }
             }
-            prop_assert_eq!(streamed, batch);
+            let reference = point_figure_reference(&closes, box_size, reversal);
+            prop_assert_eq!(&streamed, &batch);
+            prop_assert_eq!(&streamed, &reference);
         }
 
         // Columns strictly alternate direction, and each column's open→close sign

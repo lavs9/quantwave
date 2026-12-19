@@ -124,8 +124,35 @@ mod tests {
         assert!(range_bars_batch(&[10.0, 10.9, 10.1, 10.5], 2.0).is_empty());
     }
 
+    fn range_bars_reference(prices: &[f64], range_size: f64) -> Vec<RangeBar> {
+        if range_size <= 0.0 {
+            return Vec::new();
+        }
+        let finite: Vec<f64> = prices.iter().copied().filter(|p| p.is_finite()).collect();
+        if finite.len() < 2 {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        let mut start = 0usize;
+        for i in 1..finite.len() {
+            let slice = &finite[start..=i];
+            let high = slice.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let low = slice.iter().copied().fold(f64::INFINITY, f64::min);
+            if high - low >= range_size {
+                out.push(RangeBar {
+                    open: finite[start],
+                    high,
+                    low,
+                    close: finite[i],
+                });
+                start = i;
+            }
+        }
+        out
+    }
+
     proptest! {
-        // Streaming (one at a time) must equal batch (fold).
+        // Streaming (one at a time) must equal batch (fold) and the slice-scan reference.
         #[test]
         fn streaming_equals_batch(
             prices in prop::collection::vec(0.0f64..1000.0, 1..200),
@@ -139,7 +166,9 @@ mod tests {
                     streamed.push(bar);
                 }
             }
-            prop_assert_eq!(streamed, batch);
+            let reference = range_bars_reference(&prices, range_size);
+            prop_assert_eq!(&streamed, &batch);
+            prop_assert_eq!(&streamed, &reference);
         }
 
         // Every completed bar's span is at least range_size, with consistent OHLC.

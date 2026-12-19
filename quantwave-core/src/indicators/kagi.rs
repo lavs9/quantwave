@@ -223,8 +223,87 @@ mod tests {
         assert_eq!(lines[2].thickness, 1); // broke above prior shoulder 14 → yang
     }
 
+    fn kagi_reference(prices: &[f64], reversal: f64) -> Vec<KagiLine> {
+        if reversal <= 0.0 {
+            return Vec::new();
+        }
+        let mut finite = prices.iter().copied().filter(|p| p.is_finite());
+        let Some(p0) = finite.next() else {
+            return Vec::new();
+        };
+        let (mut start, mut ext, mut dir) = (p0, p0, 0i8);
+        let (mut shoulder, mut waist) = (None::<f64>, None::<f64>);
+        let mut thickness = 0i8;
+        let mut out = Vec::new();
+
+        let step_thickness = |p: f64, sh: Option<f64>, wa: Option<f64>, th: &mut i8| {
+            if let Some(s) = sh
+                && p > s
+            {
+                *th = 1;
+            }
+            if let Some(w) = wa
+                && p < w
+            {
+                *th = -1;
+            }
+        };
+
+        for p in finite {
+            match dir {
+                0 => {
+                    if p >= start + reversal {
+                        dir = 1;
+                        ext = p;
+                    } else if p <= start - reversal {
+                        dir = -1;
+                        ext = p;
+                    }
+                    step_thickness(p, shoulder, waist, &mut thickness);
+                }
+                1 => {
+                    if p > ext {
+                        ext = p;
+                        step_thickness(p, shoulder, waist, &mut thickness);
+                    } else if p <= ext - reversal {
+                        out.push(KagiLine {
+                            open: start,
+                            close: ext,
+                            direction: 1,
+                            thickness,
+                        });
+                        shoulder = Some(ext);
+                        start = ext;
+                        dir = -1;
+                        ext = p;
+                        step_thickness(p, shoulder, waist, &mut thickness);
+                    }
+                }
+                _ => {
+                    if p < ext {
+                        ext = p;
+                        step_thickness(p, shoulder, waist, &mut thickness);
+                    } else if p >= ext + reversal {
+                        out.push(KagiLine {
+                            open: start,
+                            close: ext,
+                            direction: -1,
+                            thickness,
+                        });
+                        waist = Some(ext);
+                        start = ext;
+                        dir = 1;
+                        ext = p;
+                        step_thickness(p, shoulder, waist, &mut thickness);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     proptest! {
-        // Streaming (one at a time) must equal batch (fold).
+        // Streaming (one at a time) must equal batch (fold) and the independent Kagi reference.
         #[test]
         fn streaming_equals_batch(
             prices in prop::collection::vec(0.0f64..1000.0, 1..200),
@@ -238,7 +317,9 @@ mod tests {
                     streamed.push(line);
                 }
             }
-            prop_assert_eq!(streamed, batch);
+            let reference = kagi_reference(&prices, reversal);
+            prop_assert_eq!(&streamed, &batch);
+            prop_assert_eq!(&streamed, &reference);
         }
 
         // Consecutive lines strictly alternate direction, each connected end-to-

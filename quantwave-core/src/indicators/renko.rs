@@ -181,8 +181,73 @@ mod tests {
         assert!(bricks.iter().all(|b| b.direction == 1));
     }
 
+    fn renko_reference(closes: &[f64], box_size: f64) -> Vec<RenkoBrick> {
+        if box_size <= 0.0 {
+            return Vec::new();
+        }
+        let mut finite = closes.iter().copied().filter(|c| c.is_finite());
+        let Some(p0) = finite.next() else {
+            return Vec::new();
+        };
+        let level = |k: i64| p0 + (k as f64) * box_size;
+        let mut out = Vec::new();
+        let mut band: Option<(i64, i64)> = None;
+
+        for c in finite {
+            match band {
+                None => {
+                    if c >= p0 + box_size {
+                        let mut k = 0i64;
+                        while c >= level(k + 1) {
+                            out.push(RenkoBrick {
+                                open: level(k),
+                                close: level(k + 1),
+                                direction: 1,
+                            });
+                            k += 1;
+                        }
+                        band = Some((k - 1, k));
+                    } else if c <= p0 - box_size {
+                        let mut k = 0i64;
+                        while c <= level(k - 1) {
+                            out.push(RenkoBrick {
+                                open: level(k),
+                                close: level(k - 1),
+                                direction: -1,
+                            });
+                            k -= 1;
+                        }
+                        band = Some((k, k + 1));
+                    }
+                }
+                Some((mut lo_k, mut hi_k)) => {
+                    while c > level(hi_k) {
+                        out.push(RenkoBrick {
+                            open: level(hi_k),
+                            close: level(hi_k + 1),
+                            direction: 1,
+                        });
+                        lo_k = hi_k;
+                        hi_k += 1;
+                    }
+                    while c < level(lo_k) {
+                        out.push(RenkoBrick {
+                            open: level(lo_k),
+                            close: level(lo_k - 1),
+                            direction: -1,
+                        });
+                        hi_k = lo_k;
+                        lo_k -= 1;
+                    }
+                    band = Some((lo_k, hi_k));
+                }
+            }
+        }
+        out
+    }
+
     proptest! {
-        // Streaming (one at a time) must equal batch (fold).
+        // Streaming (one at a time) must equal batch (fold) and the grid-indexed Def. 1 reference.
         #[test]
         fn streaming_equals_batch(
             closes in prop::collection::vec(0.0f64..1000.0, 1..200),
@@ -194,7 +259,15 @@ mod tests {
             for &c in &closes {
                 streamed.extend(b.next(c));
             }
-            prop_assert_eq!(streamed, batch);
+            prop_assert_eq!(&streamed, &batch);
+
+            let reference = renko_reference(&closes, box_size);
+            prop_assert_eq!(streamed.len(), reference.len());
+            for (s, r) in streamed.iter().zip(reference.iter()) {
+                prop_assert_eq!(s.direction, r.direction);
+                prop_assert!((s.open - r.open).abs() < 1e-9);
+                prop_assert!((s.close - r.close).abs() < 1e-9);
+            }
         }
 
         // Every brick spans exactly one box in its stated direction.
