@@ -17,7 +17,10 @@ pub enum WarmupPolicy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SMA {
     period: usize,
-    window: VecDeque<f64>,
+    inv_period: f64,
+    buf: Vec<f64>,
+    idx: usize,
+    filled: usize,
     sum: f64,
     warmup: WarmupPolicy,
 }
@@ -30,10 +33,19 @@ impl SMA {
     pub fn with_warmup(period: usize, warmup: WarmupPolicy) -> Self {
         Self {
             period,
-            window: VecDeque::with_capacity(period),
+            inv_period: if period > 0 { 1.0 / period as f64 } else { 0.0 },
+            buf: vec![0.0; period],
+            idx: 0,
+            filled: 0,
             sum: 0.0,
             warmup,
         }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn sum_window(buf: &[f64], filled: usize) -> f64 {
+        buf.iter().take(filled).sum()
     }
 }
 
@@ -46,32 +58,47 @@ impl From<usize> for SMA {
 impl Next<f64> for SMA {
     type Output = f64;
 
+    #[inline(always)]
     fn next(&mut self, input: f64) -> Self::Output {
-        self.window.push_back(input);
+        if self.filled == self.period {
+            let idx = self.idx;
+            let Some(slot) = self.buf.get_mut(idx) else {
+                return f64::NAN;
+            };
+            let old = *slot;
+            *slot = input;
+            let next_idx = idx + 1;
+            self.idx = if next_idx >= self.period { 0 } else { next_idx };
+            self.sum += input - old;
+
+            // A single NaN/Inf sample poisons the incremental running sum forever
+            // under naive `sum -= oldest`: recompute from the live window once
+            // non-finite so the indicator self-heals when NaN ages out.
+            if !self.sum.is_finite() {
+                self.sum = Self::sum_window(&self.buf, self.filled);
+            }
+
+            return self.sum * self.inv_period;
+        }
+
+        let idx = self.idx;
+        if let Some(slot) = self.buf.get_mut(idx) {
+            *slot = input;
+        }
+        let next_idx = idx + 1;
+        self.idx = if next_idx >= self.period { 0 } else { next_idx };
+        self.filled += 1;
         self.sum += input;
 
-        if self.window.len() > self.period
-            && let Some(oldest) = self.window.pop_front()
-        {
-            self.sum -= oldest;
+        if !self.sum.is_finite() {
+            self.sum = Self::sum_window(&self.buf, self.filled);
         }
 
-        // A single NaN/Inf sample poisons the incremental running sum forever
-        // under naive `sum -= oldest`: NaN propagates through every `+=`/`-=`
-        // it touches, and subtracting the same NaN back out when it ages out
-        // of the window never un-poisons it (see quantwave-1jqv Phase 0
-        // audit's `nan_passthrough` finding on plain `sma`). Recompute
-        // directly from the window whenever contaminated, so the indicator
-        // self-heals exactly when the window does.
-        if self.sum.is_nan() || self.sum.is_infinite() {
-            self.sum = self.window.iter().sum();
-        }
-
-        if self.warmup == WarmupPolicy::Nan && self.window.len() < self.period {
+        if self.warmup == WarmupPolicy::Nan && self.filled < self.period {
             return f64::NAN;
         }
 
-        self.sum / self.window.len() as f64
+        self.sum / self.filled as f64
     }
 }
 

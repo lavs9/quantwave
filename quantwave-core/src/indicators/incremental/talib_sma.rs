@@ -1,22 +1,18 @@
 //! TA-Lib compatible SMA (NaN until lookback, then sliding window).
 
+use crate::indicators::smoothing::{SMA, WarmupPolicy};
 use crate::traits::Next;
-use crate::utils::RingBuffer;
 
 /// Simple moving average matching `talib_rs::overlap::sma`.
 #[derive(Debug, Clone)]
 pub struct TalibSma {
-    period: usize,
-    window: RingBuffer<f64>,
-    sum: f64,
+    inner: SMA,
 }
 
 impl TalibSma {
     pub fn new(period: usize) -> Self {
         Self {
-            period,
-            window: RingBuffer::with_capacity(period),
-            sum: 0.0,
+            inner: SMA::with_warmup(period, WarmupPolicy::Nan),
         }
     }
 }
@@ -24,24 +20,9 @@ impl TalibSma {
 impl Next<f64> for TalibSma {
     type Output = f64;
 
+    #[inline]
     fn next(&mut self, input: f64) -> Self::Output {
-        let p = self.period;
-        if p == 0 {
-            return f64::NAN;
-        }
-
-        if self.window.len() >= p
-            && let Some(old) = self.window.pop_front()
-        {
-            self.sum -= old;
-        }
-        self.window.push_back(input);
-        self.sum += input;
-
-        if self.window.len() < p {
-            return f64::NAN;
-        }
-        self.sum / p as f64
+        self.inner.next(input)
     }
 }
 
