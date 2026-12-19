@@ -153,6 +153,75 @@ mod tests {
         assert!(res.weighted_average_trade > 0.0);
     }
 
+    fn system_evaluator_reference(inputs: &[f64]) -> Vec<SystemEvaluationResults> {
+        let mut wins = 0usize;
+        let mut losses = 0usize;
+        let mut gross_win = 0.0;
+        let mut gross_loss = 0.0;
+        let mut out = Vec::with_capacity(inputs.len());
+
+        for &pnl in inputs {
+            if pnl > 0.0 {
+                wins += 1;
+                gross_win += pnl;
+            } else if pnl < 0.0 {
+                losses += 1;
+                gross_loss += pnl.abs();
+            }
+            let total = (wins + losses) as f64;
+            if total == 0.0 {
+                out.push(SystemEvaluationResults::default());
+                continue;
+            }
+            let win_ratio = wins as f64 / total;
+            let profit_factor = if gross_loss > 0.0 {
+                gross_win / gross_loss
+            } else if gross_win > 0.0 {
+                100.0
+            } else {
+                0.0
+            };
+            let ave_win = if wins > 0 {
+                gross_win / wins as f64
+            } else {
+                0.0
+            };
+            let ave_loss = if losses > 0 {
+                gross_loss / losses as f64
+            } else {
+                0.0
+            };
+            let average_win_loss_ratio = if ave_loss > 0.0 {
+                ave_win / ave_loss
+            } else {
+                0.0
+            };
+            let average_trade = (gross_win - gross_loss) / total;
+            let breakeven_profit_factor = if win_ratio > 0.0 {
+                (1.0 - win_ratio) / win_ratio
+            } else {
+                100.0
+            };
+            let weighted_average_trade = average_trade * average_win_loss_ratio;
+            let theoretical_consecutive_losers = if win_ratio < 1.0 {
+                0.0027f64.ln() / (1.0 - win_ratio).ln()
+            } else {
+                0.0
+            };
+
+            out.push(SystemEvaluationResults {
+                average_win_loss_ratio,
+                average_trade,
+                profit_factor,
+                percent_winners: win_ratio,
+                breakeven_profit_factor,
+                weighted_average_trade,
+                theoretical_consecutive_losers,
+            });
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_system_evaluator_parity(
@@ -160,14 +229,16 @@ mod tests {
         ) {
             let mut evaluator = SystemEvaluator::new();
             let streaming_results: Vec<SystemEvaluationResults> = inputs.iter().map(|&x| evaluator.next(x)).collect();
+            let ref_results = system_evaluator_reference(&inputs);
 
-            let mut evaluator_batch = SystemEvaluator::new();
-            let batch_results: Vec<SystemEvaluationResults> = inputs.iter().map(|&x| evaluator_batch.next(x)).collect();
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.profit_factor, b.profit_factor, epsilon = 1e-10);
-                approx::assert_relative_eq!(s.average_trade, b.average_trade, epsilon = 1e-10);
-                approx::assert_relative_eq!(s.percent_winners, b.percent_winners, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.profit_factor, r.profit_factor, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.average_trade, r.average_trade, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.percent_winners, r.percent_winners, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.average_win_loss_ratio, r.average_win_loss_ratio, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.breakeven_profit_factor, r.breakeven_profit_factor, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.weighted_average_trade, r.weighted_average_trade, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.theoretical_consecutive_losers, r.theoretical_consecutive_losers, epsilon = 1e-10);
             }
         }
     }

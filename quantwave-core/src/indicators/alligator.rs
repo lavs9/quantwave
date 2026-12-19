@@ -140,6 +140,40 @@ mod tests {
         }
     }
 
+    fn smma_offset_reference(inputs: &[f64], period: usize, offset: usize) -> Vec<f64> {
+        let mut smma_series = Vec::with_capacity(inputs.len());
+        let mut prev: Option<f64> = None;
+
+        for (i, &price) in inputs.iter().enumerate() {
+            let smma = match prev {
+                None => {
+                    if i + 1 == period {
+                        prev = Some(price);
+                        price
+                    } else {
+                        0.0
+                    }
+                }
+                Some(p) => {
+                    let v = (p * (period as f64 - 1.0) + price) / period as f64;
+                    prev = Some(v);
+                    v
+                }
+            };
+            smma_series.push(smma);
+        }
+
+        (0..inputs.len())
+            .map(|i| {
+                if i + 1 < period + offset {
+                    f64::NAN
+                } else {
+                    smma_series[i - offset]
+                }
+            })
+            .collect()
+    }
+
     proptest! {
         #[test]
         fn test_alligator_parity(
@@ -148,16 +182,13 @@ mod tests {
             let mut alligator = Alligator::new();
             let streaming_results: Vec<(f64, f64, f64)> = inputs.iter().map(|&x| alligator.next(x)).collect();
 
-            let mut jaw_smma = SmmaOffset::new(13, 8);
-            let mut teeth_smma = SmmaOffset::new(8, 5);
-            let mut lips_smma = SmmaOffset::new(5, 3);
+            let jaw_ref = smma_offset_reference(&inputs, 13, 8);
+            let teeth_ref = smma_offset_reference(&inputs, 8, 5);
+            let lips_ref = smma_offset_reference(&inputs, 5, 3);
 
-            for (i, &input) in inputs.iter().enumerate() {
-                let j = jaw_smma.next(input);
-                let t = teeth_smma.next(input);
-                let l = lips_smma.next(input);
-
+            for i in 0..inputs.len() {
                 let (sj, st, sl) = streaming_results[i];
+                let (j, t, l) = (jaw_ref[i], teeth_ref[i], lips_ref[i]);
                 if j.is_nan() { assert!(sj.is_nan()); } else { approx::assert_relative_eq!(sj, j, epsilon = 1e-10); }
                 if t.is_nan() { assert!(st.is_nan()); } else { approx::assert_relative_eq!(st, t, epsilon = 1e-10); }
                 if l.is_nan() { assert!(sl.is_nan()); } else { approx::assert_relative_eq!(sl, l, epsilon = 1e-10); }

@@ -135,6 +135,44 @@ mod tests {
         }
     }
 
+    fn universal_oscillator_reference(inputs: &[f64], band_edge: usize) -> Vec<f64> {
+        let r2 = 2.0f64.sqrt();
+        let arg = r2 * PI / band_edge as f64;
+        let a1 = (-arg).exp();
+        let c2 = 2.0 * a1 * arg.cos();
+        let c3 = -a1 * a1;
+        let c1 = 1.0 - c2 - c3;
+
+        let (mut p1, mut p2) = (0.0, 0.0);
+        let mut wn_prev = 0.0;
+        let (mut f1, mut f2) = (0.0, 0.0);
+        let mut peak = 0.0000001_f64;
+        let mut out = Vec::with_capacity(inputs.len());
+
+        for (idx, &price) in inputs.iter().enumerate() {
+            if idx + 1 < 3 {
+                p2 = p1;
+                p1 = price;
+                out.push(0.0);
+                continue;
+            }
+            let wn = (price - p2) / 2.0;
+            let avg_wn = (wn + wn_prev) / 2.0;
+            let filt = c1 * avg_wn + c2 * f1 + c3 * f2;
+
+            peak = (peak * 0.991).max(filt.abs());
+            let universal = if peak != 0.0 { filt / peak } else { 0.0 };
+            out.push(universal);
+
+            f2 = f1;
+            f1 = filt;
+            wn_prev = wn;
+            p2 = p1;
+            p1 = price;
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_universal_oscillator_parity(
@@ -143,13 +181,10 @@ mod tests {
             let band_edge = 20;
             let mut uo = UniversalOscillator::new(band_edge);
             let streaming_results: Vec<f64> = inputs.iter().map(|&x| uo.next(x)).collect();
+            let ref_results = universal_oscillator_reference(&inputs, band_edge);
 
-            // Reference implementation (batch)
-            let mut uo_batch = UniversalOscillator::new(band_edge);
-            let batch_results: Vec<f64> = inputs.iter().map(|&x| uo_batch.next(x)).collect();
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, r, epsilon = 1e-10);
             }
         }
     }

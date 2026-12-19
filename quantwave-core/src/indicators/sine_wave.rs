@@ -109,6 +109,47 @@ mod tests {
         }
     }
 
+    fn push_front<const N: usize>(buf: &mut [f64; N], val: f64) {
+        buf.rotate_right(1);
+        buf[0] = val;
+    }
+
+    fn hilbert(buf: &mut [f64; 7], input: f64, period: f64) -> f64 {
+        push_front(buf, input);
+        (0.0962 * buf[0] + 0.5769 * buf[2] - 0.5769 * buf[4] - 0.0962 * buf[6])
+            * (0.075 * period + 0.54)
+    }
+
+    fn sine_wave_reference(inputs: &[f64]) -> Vec<(f64, f64)> {
+        let period = 6.0;
+        let mut wma_p = [0.0; 4];
+        let mut h_det = [0.0; 7];
+        let mut h_q1 = [0.0; 7];
+        let mut det_hist = [0.0; 7];
+        let mut out = Vec::with_capacity(inputs.len());
+
+        for (idx, &price) in inputs.iter().enumerate() {
+            push_front(&mut wma_p, price);
+            let smooth = (4.0 * wma_p[0] + 3.0 * wma_p[1] + 2.0 * wma_p[2] + wma_p[3]) / 10.0;
+            if idx + 1 < 7 {
+                out.push((0.0, 0.0));
+                continue;
+            }
+            let det = hilbert(&mut h_det, smooth, period);
+            push_front(&mut det_hist, det);
+            let q1 = hilbert(&mut h_q1, det, period);
+            let i1 = det_hist[3];
+
+            let phase = if i1.abs() > 0.0001 {
+                (q1 / i1).atan().to_degrees()
+            } else {
+                0.0
+            };
+            out.push((phase.to_radians().sin(), (phase + 45.0).to_radians().sin()));
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_sine_wave_parity(
@@ -116,13 +157,11 @@ mod tests {
         ) {
             let mut sw = SineWave::new();
             let streaming_results: Vec<(f64, f64)> = inputs.iter().map(|&x| sw.next(x)).collect();
+            let ref_results = sine_wave_reference(&inputs);
 
-            let mut sw_batch = SineWave::new();
-            let batch_results: Vec<(f64, f64)> = inputs.iter().map(|&x| sw_batch.next(x)).collect();
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, r.1, epsilon = 1e-10);
             }
         }
     }

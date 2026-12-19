@@ -154,6 +154,40 @@ mod tests {
         assert_indicator_parity(fd, &case.input, &case.expected);
     }
 
+    fn frac_diff_reference(data: &[f64], d: f64, threshold: f64) -> Vec<f64> {
+        let mut weights = vec![1.0];
+        let mut k = 1usize;
+        while k <= 10_000 {
+            let wk = -weights[k - 1] * (d - k as f64 + 1.0) / k as f64;
+            if wk.abs() < threshold {
+                break;
+            }
+            weights.push(wk);
+            k += 1;
+        }
+        let w_len = weights.len();
+        let mut non_nan = Vec::with_capacity(data.len());
+        let mut out = Vec::with_capacity(data.len());
+        for &x in data {
+            if x.is_nan() {
+                out.push(f64::NAN);
+                continue;
+            }
+            non_nan.push(x);
+            if non_nan.len() < w_len {
+                out.push(f64::NAN);
+            } else {
+                let dot: f64 = weights
+                    .iter()
+                    .enumerate()
+                    .map(|(j, &wj)| wj * non_nan[non_nan.len() - 1 - j])
+                    .sum();
+                out.push(dot);
+            }
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn prop_batch_streaming_parity(
@@ -162,11 +196,9 @@ mod tests {
         ) {
             let mut stream = FracDiff::new(d, 1e-4);
             let streaming: Vec<f64> = data.iter().map(|&x| stream.next(x)).collect();
+            let ref_out = frac_diff_reference(&data, d, 1e-4);
 
-            let mut batch = FracDiff::new(d, 1e-4);
-            let batch_out: Vec<f64> = data.iter().map(|&x| batch.next(x)).collect();
-
-            for (a, b) in streaming.iter().zip(batch_out.iter()) {
+            for (a, b) in streaming.iter().zip(ref_out.iter()) {
                 if a.is_nan() && b.is_nan() {
                     continue;
                 }
