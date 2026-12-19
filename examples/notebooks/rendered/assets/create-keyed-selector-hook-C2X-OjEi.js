@@ -1,0 +1,1 @@
+import{zt as e}from"./fullscreen-1ZlO9MEQ.js";import{Za as t}from"./cells-DQqazDuD.js";function n(n,r){return t(t=>e(n,e=>r(e,t)))}export{n as t};
