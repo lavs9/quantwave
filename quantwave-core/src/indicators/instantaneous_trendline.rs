@@ -192,6 +192,88 @@ mod tests {
         }
     }
 
+    fn push_front<const N: usize>(buf: &mut [f64; N], val: f64) {
+        buf.rotate_right(1);
+        buf[0] = val;
+    }
+
+    fn hilbert(buf: &mut [f64; 7], input: f64, period: f64) -> f64 {
+        push_front(buf, input);
+        (0.0962 * buf[0] + 0.5769 * buf[2] - 0.5769 * buf[4] - 0.0962 * buf[6])
+            * (0.075 * period + 0.54)
+    }
+
+    fn wma4(buf: &mut [f64; 4], input: f64) -> f64 {
+        push_front(buf, input);
+        (4.0 * buf[0] + 3.0 * buf[1] + 2.0 * buf[2] + buf[3]) / 10.0
+    }
+
+    fn instantaneous_trendline_reference(inputs: &[f64]) -> Vec<f64> {
+        let mut price_hist = [0.0; 50];
+        let mut wma_p = [0.0; 4];
+        let mut itrend_wma = [0.0; 4];
+        let mut h_det = [0.0; 7];
+        let mut h_q1 = [0.0; 7];
+        let mut h_ji = [0.0; 7];
+        let mut h_jq = [0.0; 7];
+        let mut det_hist = [0.0; 7];
+        let (mut i2_prev, mut q2_prev, mut re_prev, mut im_prev) = (0.0, 0.0, 0.0, 0.0);
+        let (mut period_prev, mut smooth_period_prev) = (6.0, 6.0);
+        let mut out = Vec::with_capacity(inputs.len());
+
+        for (idx, &price) in inputs.iter().enumerate() {
+            push_front(&mut price_hist, price);
+            let smooth = wma4(&mut wma_p, price);
+            if idx + 1 < 7 {
+                out.push(price);
+                continue;
+            }
+
+            let det = hilbert(&mut h_det, smooth, period_prev);
+            push_front(&mut det_hist, det);
+            let q1 = hilbert(&mut h_q1, det, period_prev);
+            let i1 = det_hist[3];
+            let ji = hilbert(&mut h_ji, i1, period_prev);
+            let jq = hilbert(&mut h_jq, q1, period_prev);
+
+            let i2 = 0.2 * (i1 - jq) + 0.8 * i2_prev;
+            let q2 = 0.2 * (q1 + ji) + 0.8 * q2_prev;
+            let re_raw = i2 * i2_prev + q2 * q2_prev;
+            let im_raw = i2 * q2_prev - q2 * i2_prev;
+            i2_prev = i2;
+            q2_prev = q2;
+
+            let re = 0.2 * re_raw + 0.8 * re_prev;
+            let im = 0.2 * im_raw + 0.8 * im_prev;
+            re_prev = re;
+            im_prev = im;
+
+            let mut period = if im != 0.0 && re != 0.0 {
+                360.0 / (im / re).atan().to_degrees()
+            } else {
+                period_prev
+            };
+            period = period
+                .clamp(0.67 * period_prev, 1.5 * period_prev)
+                .clamp(6.0, 50.0);
+            period = 0.2 * period + 0.8 * period_prev;
+            period_prev = period;
+
+            let smooth_period = 0.33 * period + 0.67 * smooth_period_prev;
+            smooth_period_prev = smooth_period;
+
+            let dc_period = (smooth_period + 0.5) as usize;
+            let count_dc = dc_period.min(price_hist.len());
+            let mut itrend = price_hist[..count_dc].iter().sum::<f64>();
+            if dc_period > 0 {
+                itrend /= dc_period as f64;
+            }
+            let trendline = wma4(&mut itrend_wma, itrend);
+            out.push(if idx + 1 < 12 { price } else { trendline });
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_instantaneous_trendline_parity(
@@ -199,13 +281,10 @@ mod tests {
         ) {
             let mut it = InstantaneousTrendline::new();
             let streaming_results: Vec<f64> = inputs.iter().map(|&x| it.next(x)).collect();
+            let ref_results = instantaneous_trendline_reference(&inputs);
 
-            // Reference implementation (batch)
-            let mut it_batch = InstantaneousTrendline::new();
-            let batch_results: Vec<f64> = inputs.iter().map(|&x| it_batch.next(x)).collect();
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, r, epsilon = 1e-10);
             }
         }
     }

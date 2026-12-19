@@ -166,6 +166,61 @@ mod tests {
         }
     }
 
+    fn ema_series(data: &[f64], period: usize) -> Vec<f64> {
+        let alpha = 2.0 / (period as f64 + 1.0);
+        let mut prev: Option<f64> = None;
+        data.iter()
+            .map(|&x| {
+                let val = match prev {
+                    None => x,
+                    Some(p) => alpha * x + (1.0 - alpha) * p,
+                };
+                prev = Some(val);
+                val
+            })
+            .collect()
+    }
+
+    fn stoch_ema_series(data: &[f64], stoch_period: usize, ema_period: usize) -> Vec<f64> {
+        let alpha = 2.0 / (ema_period as f64 + 1.0);
+        let mut prev_ema: Option<f64> = None;
+        let mut out = Vec::with_capacity(data.len());
+        for (i, &val) in data.iter().enumerate() {
+            let raw = if i + 1 < stoch_period {
+                0.0
+            } else {
+                let win = &data[(i + 1 - stoch_period)..=i];
+                let min_v = win.iter().copied().fold(f64::INFINITY, f64::min);
+                let max_v = win.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                if max_v == min_v {
+                    0.0
+                } else {
+                    100.0 * (val - min_v) / (max_v - min_v)
+                }
+            };
+            let smoothed = match prev_ema {
+                None => raw,
+                Some(p) => alpha * raw + (1.0 - alpha) * p,
+            };
+            prev_ema = Some(smoothed);
+            out.push(smoothed);
+        }
+        out
+    }
+
+    fn stc_reference(
+        data: &[f64],
+        cycle_period: usize,
+        fast_period: usize,
+        slow_period: usize,
+    ) -> Vec<f64> {
+        let fast = ema_series(data, fast_period);
+        let slow = ema_series(data, slow_period);
+        let macd: Vec<f64> = fast.iter().zip(slow.iter()).map(|(f, s)| f - s).collect();
+        let st1 = stoch_ema_series(&macd, cycle_period, 3);
+        stoch_ema_series(&st1, cycle_period, 3)
+    }
+
     proptest! {
         #[test]
         fn test_stc_parity(
@@ -173,12 +228,10 @@ mod tests {
         ) {
             let mut stc = SchaffTrendCycle::new(10, 23, 50);
             let streaming_results: Vec<f64> = inputs.iter().map(|&x| stc.next(x)).collect();
+            let ref_results = stc_reference(&inputs, 10, 23, 50);
 
-            let mut stc_batch = SchaffTrendCycle::new(10, 23, 50);
-            let batch_results: Vec<f64> = inputs.iter().map(|&x| stc_batch.next(x)).collect();
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, r, epsilon = 1e-10);
             }
         }
     }

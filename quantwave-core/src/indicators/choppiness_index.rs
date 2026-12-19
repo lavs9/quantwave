@@ -128,6 +128,41 @@ mod tests {
         }
     }
 
+    fn choppiness_reference(data: &[(f64, f64, f64)], period: usize) -> Vec<f64> {
+        let mut trs = Vec::with_capacity(data.len());
+        let mut out = Vec::with_capacity(data.len());
+
+        for (i, &(high, low, _close)) in data.iter().enumerate() {
+            let tr = if i == 0 {
+                high - low
+            } else {
+                let pc = data[i - 1].2;
+                (high - low).max((high - pc).abs()).max((low - pc).abs())
+            };
+            trs.push(tr);
+
+            if i + 1 < period {
+                out.push(50.0);
+                continue;
+            }
+            let start = i + 1 - period;
+            let sum_tr: f64 = trs[start..=i].iter().sum();
+            let mut max_h = f64::NEG_INFINITY;
+            let mut min_l = f64::INFINITY;
+            for &(h, l, _) in &data[start..=i] {
+                max_h = max_h.max(h);
+                min_l = min_l.min(l);
+            }
+            let range = max_h - min_l;
+            if range == 0.0 {
+                out.push(100.0);
+            } else {
+                out.push(100.0 * (sum_tr / range).log10() / (period as f64).log10());
+            }
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_chop_parity(
@@ -135,15 +170,12 @@ mod tests {
         ) {
             let period = 14;
             let mut chop = ChoppinessIndex::new(period);
-            // Mock H/L/C from single value
             let ohlc_inputs: Vec<(f64, f64, f64)> = inputs.iter().map(|&x| (x + 1.0, x - 1.0, x)).collect();
             let streaming_results: Vec<f64> = ohlc_inputs.iter().map(|&x| chop.next(x)).collect();
+            let ref_results = choppiness_reference(&ohlc_inputs, period);
 
-            let mut chop_batch = ChoppinessIndex::new(period);
-            let batch_results: Vec<f64> = ohlc_inputs.iter().map(|&x| chop_batch.next(x)).collect();
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, r, epsilon = 1e-10);
             }
         }
     }

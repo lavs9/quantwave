@@ -106,6 +106,41 @@ mod tests {
         }
     }
 
+    fn push_front<const N: usize>(buf: &mut [f64; N], val: f64) {
+        buf.rotate_right(1);
+        buf[0] = val;
+    }
+
+    fn hilbert(buf: &mut [f64; 7], input: f64, period: f64) -> f64 {
+        push_front(buf, input);
+        (0.0962 * buf[0] + 0.5769 * buf[2] - 0.5769 * buf[4] - 0.0962 * buf[6])
+            * (0.075 * period + 0.54)
+    }
+
+    fn phasor_reference(inputs: &[f64]) -> Vec<(f64, f64)> {
+        let period = 6.0;
+        let mut wma_p = [0.0; 4];
+        let mut h_det = [0.0; 7];
+        let mut h_q1 = [0.0; 7];
+        let mut det_hist = [0.0; 7];
+        let mut out = Vec::with_capacity(inputs.len());
+
+        for (idx, &price) in inputs.iter().enumerate() {
+            push_front(&mut wma_p, price);
+            let smooth = (4.0 * wma_p[0] + 3.0 * wma_p[1] + 2.0 * wma_p[2] + wma_p[3]) / 10.0;
+            if idx + 1 < 7 {
+                out.push((0.0, 0.0));
+                continue;
+            }
+            let det = hilbert(&mut h_det, smooth, period);
+            push_front(&mut det_hist, det);
+            let q1 = hilbert(&mut h_q1, det, period);
+            let i1 = det_hist[3];
+            out.push((i1, q1));
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_phasor_parity(
@@ -113,13 +148,11 @@ mod tests {
         ) {
             let mut p = Phasor::new();
             let streaming_results: Vec<(f64, f64)> = inputs.iter().map(|&x| p.next(x)).collect();
+            let ref_results = phasor_reference(&inputs);
 
-            let mut p_batch = Phasor::new();
-            let batch_results: Vec<(f64, f64)> = inputs.iter().map(|&x| p_batch.next(x)).collect();
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s.0, r.0, epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, r.1, epsilon = 1e-10);
             }
         }
     }
