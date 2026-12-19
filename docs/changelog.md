@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-19
+
+### Changed
+- **Independent-Oracle Property Testing Across Indicators (`239/242` Proptests, `3` HMM Exemptions).**
+  - Replaced all remaining self-loop (`.next()` vs `.next()`) and internal sub-component parity `proptest!` suites across `quantwave-core/src/indicators/` (covering Ehlers DSP, trend/oscillators, volatility bands, price action/charting bars, SMC, Market Structure, S/R Monitor, Geometric Patterns, Fractional Differentiation, and `volume_profile`) with independent mathematical formulas, `talib-rs` batch oracles, or structural/causal invariants.
+  - Resolved the `volume_profile`, `wma`, `vwap`, and `recursive_median_oscillator` parity exemptions, bringing CI-enforced proptest coverage to **239 / 242** indicators with only **3** HMM exemptions (`gaussian_hmm`, `lambda_hmm`, `hmm_forecast`) tested in dedicated integration suites.
+- **Documentation & Benchmark Refresh (`0.13.1`).**
+  - Refreshed `benchmarks/results/latest.json` and `docs/benchmarks.md` on `0.13.1` (`RSI(14)` **7.63 ms**, `SMA(20)` **7.78 ms**, `SuperTrend(10,3)` **8.39 ms**, `LinearReg(20)` **14.21 ms** per 1M streaming bars; **35.62 ns** mean / **42.0 ns** p99 per-tick latency; Polars `.ta.sma(20)` **4.67 ms** vs Polars `rolling_mean` **8.74 ms**).
+  - Synced verified benchmark and parity counts across `README.md`, `docs/index.md`, `docs/comparison.md`, and `docs/validation.md`.
+
+### Fixed
+- **Benchmark Dead-Code Elimination Guard in `benchmark_export`.**
+  - Wrapped streaming outputs and inputs in `std::hint::black_box` in `quantwave-core/src/bin/benchmark_export.rs` (preventing LLVM from optimizing away `RSI::next` into `0.0000 ms`) and added `LinearReg(20)` streaming throughput reporting.
+  - Extended `scripts/check_benchmark_claims.py` to ingest nested `comparisons.timings_ms` provenance values from `benchmarks/results/latest.json`.
+
 ## [0.13.0] - 2026-12-18
 
 ### Added

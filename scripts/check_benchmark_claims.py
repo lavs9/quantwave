@@ -79,6 +79,11 @@ def load_provenance_values() -> set[str]:
                 if isinstance(v, (int, float)):
                     values.add(f"{v:.2f}")
                     values.add(str(round(v, 2)))
+                elif isinstance(v, dict):
+                    for nv in v.values():
+                        if isinstance(nv, (int, float)):
+                            values.add(f"{nv:.2f}")
+                            values.add(str(round(nv, 2)))
     return values
 
 

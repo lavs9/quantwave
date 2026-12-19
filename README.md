@@ -28,7 +28,7 @@ Most quantitative libraries force an uncomfortable compromise.
 
 **QuantWave removes the tradeoff.**
 
-It runs a **Rust core** behind zero-copy Polars expressions, while offering a first-class, productive experience in both Python and Rust. Every indicator is built on a single mathematical source of truth — the `Next<T>` trait — and batch (Polars) and real-time streaming outputs are **property-tested to agree**: 237 of 242 indicators have a streaming-vs-batch proptest, with tolerances ranging from exact match to `1e-5` (most are `1e-10` or exact), and 7 reviewed exemptions (6 indicators without a proptest, plus `wma`, which has one) are listed in [`quantwave-core/tests/parity_exemptions.toml`](quantwave-core/tests/parity_exemptions.toml). See [Validation](https://lavs9.github.io/quantwave/validation/).
+It runs a **Rust core** behind zero-copy Polars expressions, while offering a first-class, productive experience in both Python and Rust. Every indicator is built on a single mathematical source of truth — the `Next<T>` trait — and batch (Polars), streaming, and reference outputs are **property-tested against independent formulas and TA-Lib oracles**: **239 of 242** registered indicators have a CI-enforced parity proptest, and the **3 remaining exemptions** (`gaussian_hmm`, `lambda_hmm`, `hmm_forecast`) are validated by dedicated integration suites in [`quantwave-core/tests/`](quantwave-core/tests/). See [Validation](https://lavs9.github.io/quantwave/validation/).
 
 ### How We Compare
 
@@ -53,14 +53,18 @@ QuantWave is no longer early-stage. It ships with production-ready depth across 
 
 - **Performance** — Rust core with zero-copy Polars expressions
 - **Correctness** — Validated against gold-standard reference vectors
-- **Parity** — Streaming and batch outputs property-tested to agree (237/242 indicators; exemptions in `parity_exemptions.toml`)
+- **Parity** — Independent formula, TA-Lib, and streaming-vs-batch parity (**239/242** indicators via CI-enforced proptests; **3** HMM exemptions covered by dedicated integration suites in `parity_exemptions.toml`)
 - **Breadth** — Classic indicators + advanced Ehlers DSP + regime detection + Options India
 - **Developer Experience** — Clean Python API (`from quantwave import ta`) and idiomatic Rust
 
 ## Real-World Performance
 
-- **Memory footprint** on 1,000,000 synthetic rows (harness in `benchmarks/`, results in `benchmarks/results/latest.json`): Pandas uses **1.17×** the memory of the Polars frame for OHLCV + symbol, and **2.14×** for the symbol string column alone (1,000 distinct symbols)
-- **Speed & latency**: published only from the reproducible harness in `benchmarks/`; earlier unmeasured throughput figures have been removed
+Measured on **1,000,000** synthetic OHLCV rows via `benchmarks/harness.py` (Apple Silicon `arm`, Darwin 27.0.0, Python 3.12.8, Polars 2.1.0, Pandas 3.1.1, QuantWave 0.13.1 — full tables in [`benchmarks/results/latest.json`](benchmarks/results/latest.json)):
+
+- **Rust streaming throughput (1M bars):** `RSI(14)` **7.63 ms**, `SMA(20)` **7.78 ms**, `SuperTrend(10,3)` **8.39 ms**, `LinearReg(20)` **14.21 ms** (`benchmark_export`, release build with `black_box`)
+- **Per-tick streaming latency (10,000 instrumented ticks):** `RSI(14)` **35.62 ns** mean / **42.0 ns** p99; `SMA(20)` **44.05 ns** mean / **84.0 ns** p99
+- **Python Polars batch (`SMA(20)`, 1M rows):** QuantWave `.ta` **4.67 ms** vs Polars `rolling_mean` **8.74 ms** vs Pandas `rolling` **4.66 ms**
+- **Memory footprint (1M OHLCV + symbol):** QuantWave (Polars) **44.82 MB** vs Pandas **52.45 MB** (**1.17×**); Symbol string column **6.68 MB** vs **14.31 MB** (**2.14×**)
 
 → [Full benchmarks & methodology](https://lavs9.github.io/quantwave/benchmarks/)
 

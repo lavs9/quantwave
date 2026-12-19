@@ -77,6 +77,7 @@ def render_throughput(data: dict) -> str:
     for label, key in [
         ("SMA (20)", "sma_20_streaming_ms"),
         ("RSI (14)", "rsi_14_streaming_ms"),
+        ("LinearReg (20)", "linearreg_20_streaming_ms"),
         ("SuperTrend (10,3)", "supertrend_10_3_streaming_ms"),
     ]:
         if key in tp and isinstance(tp[key], (int, float)):

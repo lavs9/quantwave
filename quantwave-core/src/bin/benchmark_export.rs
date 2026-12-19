@@ -3,10 +3,12 @@
 //! Run: `cargo run -p quantwave-core --release --bin benchmark_export`
 
 use quantwave_core::Next;
+use quantwave_core::indicators::incremental::statistics_ta::TaLINEARREG;
 use quantwave_core::indicators::momentum::RSI;
 use quantwave_core::indicators::smoothing::SMA;
 use quantwave_core::indicators::supertrend::SuperTrend;
 use std::env;
+use std::hint::black_box;
 use std::time::Instant;
 
 fn rows_from_args() -> usize {
@@ -20,29 +22,14 @@ fn round_ms(v: f64) -> f64 {
     (v * 10_000.0).round() / 10_000.0
 }
 
-fn bench_sma(data: &[f64]) -> f64 {
-    let mut sma = SMA::new(20);
+fn bench_stream<I, T, O>(mut ind: I, data: &[T]) -> f64
+where
+    I: Next<T, Output = O>,
+    T: Copy,
+{
     let t0 = Instant::now();
     for &x in data {
-        let _ = sma.next(x);
-    }
-    round_ms(t0.elapsed().as_secs_f64() * 1000.0)
-}
-
-fn bench_rsi(data: &[f64]) -> f64 {
-    let mut rsi = RSI::new(14);
-    let t0 = Instant::now();
-    for &x in data {
-        let _ = rsi.next(x);
-    }
-    round_ms(t0.elapsed().as_secs_f64() * 1000.0)
-}
-
-fn bench_supertrend(data: &[(f64, f64, f64)]) -> f64 {
-    let mut st = SuperTrend::new(10, 3.0);
-    let t0 = Instant::now();
-    for bar in data {
-        let _ = st.next(*bar);
+        black_box(ind.next(black_box(x)));
     }
     round_ms(t0.elapsed().as_secs_f64() * 1000.0)
 }
@@ -81,7 +68,7 @@ fn main() {
             || {
                 let v = close[i % close.len()];
                 i += 1;
-                let _ = sma.next(v);
+                black_box(sma.next(black_box(v)));
             },
             10_000,
         )
@@ -94,7 +81,7 @@ fn main() {
             || {
                 let v = close[i % close.len()];
                 i += 1;
-                let _ = rsi.next(v);
+                black_box(rsi.next(black_box(v)));
             },
             10_000,
         )
@@ -102,9 +89,10 @@ fn main() {
 
     let out = serde_json::json!({
         "throughput": {
-            "sma_20_streaming_ms": bench_sma(&close),
-            "rsi_14_streaming_ms": bench_rsi(&close),
-            "supertrend_10_3_streaming_ms": bench_supertrend(&ohlc),
+            "sma_20_streaming_ms": bench_stream(SMA::new(20), &close),
+            "rsi_14_streaming_ms": bench_stream(RSI::new(14), &close),
+            "linearreg_20_streaming_ms": bench_stream(TaLINEARREG::new(20), &close),
+            "supertrend_10_3_streaming_ms": bench_stream(SuperTrend::new(10, 3.0), &ohlc),
             "rows": rows,
             "mode": "rust_streaming",
             "source": "quantwave-core/benchmark_export",

@@ -40,7 +40,7 @@ QuantWave is built as a Rust workspace with a single source of mathematical trut
 <div class="qw-card" markdown="1">
 
 ### Indicators
-242 Rust-native indicators with metadata, gold-standard tests, and full docs. Classic TA, Ehlers DSP, candlestick patterns, price action, and fractional differencing. All 225 are QuantWave's own Rust — no C TA-Lib, no third-party TA crate at runtime.
+242 Rust-native indicators with metadata, gold-standard tests, and full docs. Classic TA, Ehlers DSP, candlestick patterns, price action, and fractional differencing. All 242 are QuantWave's own Rust — no C TA-Lib, no third-party TA crate at runtime.
 
 [Browse catalog →](guides/indicators/native/)
 
@@ -117,10 +117,13 @@ let v = st.next((100.0, 105.0, 95.0, 102.0));
 
 Install: `pip install "quantwave[polars]"` or `cargo add quantwave`.
 
-## Performance snapshot
+## Performance & parity snapshot
 
-- **Memory**: 2–5× lower than pandas on multi-ticker workloads (measured — see [benchmarks](benchmarks.md))
-- **Speed & latency**: reproducible harness in progress; we publish measured numbers only ([benchmarks](benchmarks.md))
+- **Memory**: **44.82 MB** vs Pandas **52.45 MB** (**1.17×**) on 1M OHLCV + symbol rows; **6.68 MB** vs **14.31 MB** (**2.14×**) on symbol strings
+- **Streaming throughput (1M bars, Rust release)**: `RSI(14)` **7.63 ms**, `SMA(20)` **7.78 ms**, `SuperTrend(10,3)` **8.39 ms**, `LinearReg(20)` **14.21 ms**
+- **Per-tick latency**: `RSI(14)` **35.62 ns** mean (**42.0 ns** p99); `SMA(20)` **44.05 ns** mean (**84.0 ns** p99)
+- **Polars `.ta` batch (`SMA(20)`, 1M rows)**: **4.67 ms** (vs Polars `rolling_mean` **8.74 ms**)
+- **Parity**: **239/242** indicators covered by CI-enforced independent-oracle / TA-Lib `proptest!` suites (**3** HMM exemptions tested in dedicated integration suites) — see [validation](validation.md) and [benchmarks](benchmarks.md)
 
 [Full benchmarks →](benchmarks.md)
 

@@ -7,7 +7,7 @@ QuantWave's primary credibility claim is **correctness**: one mathematical imple
 ## Coverage snapshot
 
 <!-- VALIDATION:STATS:START -->
-**Last updated:** 2026-12-19T03:25:52Z (UTC)
+**Last updated:** 2026-12-19T03:41:55Z (UTC)
 
 | Metric | Count | Source |
 |--------|------:|--------|
