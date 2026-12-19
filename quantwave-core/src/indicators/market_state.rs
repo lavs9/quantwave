@@ -102,6 +102,68 @@ mod tests {
         }
     }
 
+    fn pearson_corr(x: &[f64], y: &[f64]) -> f64 {
+        let n = x.len() as f64;
+        let (mut sx, mut sy, mut sxx, mut syy, mut sxy) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        for (&xi, &yi) in x.iter().zip(y.iter()) {
+            sx += xi;
+            sy += yi;
+            sxx += xi * xi;
+            syy += yi * yi;
+            sxy += xi * yi;
+        }
+        let den = ((n * sxx - sx * sx) * (n * syy - sy * sy)).sqrt();
+        if den > 0.0 {
+            (n * sxy - sx * sy) / den
+        } else {
+            0.0
+        }
+    }
+
+    fn market_state_reference(inputs: &[f64], period: usize, threshold: f64) -> Vec<f64> {
+        let cos_w: Vec<f64> = (0..period)
+            .map(|n| (2.0 * std::f64::consts::PI * n as f64 / period as f64).cos())
+            .collect();
+        let sin_w: Vec<f64> = (0..period)
+            .map(|n| -(2.0 * std::f64::consts::PI * n as f64 / period as f64).sin())
+            .collect();
+        let mut prev_cc_angle = 0.0;
+        let mut prev_ms_angle = 0.0;
+        let mut out = Vec::with_capacity(inputs.len());
+
+        for i in 0..inputs.len() {
+            let angle = if i + 1 < period {
+                0.0
+            } else {
+                let win: Vec<f64> = (0..period).map(|k| inputs[i - k]).collect();
+                let real = pearson_corr(&win, &cos_w);
+                let imag = pearson_corr(&win, &sin_w);
+                let mut a = if imag != 0.0 {
+                    (real / imag).atan().to_degrees() + 90.0
+                } else {
+                    90.0
+                };
+                if imag > 0.0 {
+                    a -= 180.0;
+                }
+                if i + 1 > period + 1 && prev_cc_angle - a < 270.0 && a < prev_cc_angle {
+                    a = prev_cc_angle;
+                }
+                prev_cc_angle = a;
+                a
+            };
+
+            let state = if (angle - prev_ms_angle).abs() < threshold {
+                if angle < 0.0 { -1.0 } else { 1.0 }
+            } else {
+                0.0
+            };
+            prev_ms_angle = angle;
+            out.push(state);
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_market_state_parity(
@@ -111,27 +173,10 @@ mod tests {
             let threshold = 9.0;
             let mut ms = MarketState::new(period, threshold);
             let streaming_results: Vec<f64> = inputs.iter().map(|&x| ms.next(x)).collect();
+            let ref_results = market_state_reference(&inputs, period, threshold);
 
-            // Batch implementation
-            let mut batch_results = Vec::with_capacity(inputs.len());
-            let mut cc = CorrelationCycle::new(period);
-            let mut prev_a = 0.0;
-            for &x in inputs.iter() {
-                let (_, _, angle) = cc.next(x);
-                let mut state = 0.0;
-                if (angle - prev_a).abs() < threshold {
-                    if angle < 0.0 {
-                        state = -1.0;
-                    } else {
-                        state = 1.0;
-                    }
-                }
-                batch_results.push(state);
-                prev_a = angle;
-            }
-
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s, b, epsilon = 1e-10);
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
+                approx::assert_relative_eq!(s, r, epsilon = 1e-10);
             }
         }
     }

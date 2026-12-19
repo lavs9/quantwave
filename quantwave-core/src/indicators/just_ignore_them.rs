@@ -107,6 +107,31 @@ mod tests {
         }
     }
 
+    fn hann_filter_at(samples: &[f64], len: usize) -> Vec<f64> {
+        let coeffs: Vec<f64> = (1..=len)
+            .map(|c| 1.0 - (2.0 * std::f64::consts::PI * c as f64 / (len as f64 + 1.0)).cos())
+            .collect();
+        let coef_sum: f64 = coeffs.iter().sum();
+
+        (0..samples.len())
+            .map(|i| {
+                if i + 1 < len {
+                    return samples[i];
+                }
+                let filt: f64 = coeffs
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &ck)| ck * samples[i - k])
+                    .sum();
+                if coef_sum != 0.0 {
+                    filt / coef_sum
+                } else {
+                    samples[i]
+                }
+            })
+            .collect()
+    }
+
     proptest! {
         #[test]
         fn test_undersampled_double_ma_parity(
@@ -118,25 +143,21 @@ mod tests {
             let mut udma = UndersampledDoubleMA::new(fast_len, slow_len, samp_per);
             let streaming_results: Vec<(f64, f64)> = inputs.iter().map(|&x| udma.next(x)).collect();
 
-            // Batch implementation
-            let mut batch_results = Vec::with_capacity(inputs.len());
-            let mut fast_hann = HannFilter::new(fast_len);
-            let mut slow_hann = HannFilter::new(slow_len);
+            let mut samples = Vec::with_capacity(inputs.len());
             let mut sample = 0.0;
-
             for (i, &input) in inputs.iter().enumerate() {
                 let bar = i + 1;
                 if bar % samp_per == 0 || bar == 1 {
                     sample = input;
                 }
-                let f = fast_hann.next(sample);
-                let s = slow_hann.next(sample);
-                batch_results.push((f, s));
+                samples.push(sample);
             }
+            let fast_ref = hann_filter_at(&samples, fast_len);
+            let slow_ref = hann_filter_at(&samples, slow_len);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
-                approx::assert_relative_eq!(s.0, b.0, epsilon = 1e-10);
-                approx::assert_relative_eq!(s.1, b.1, epsilon = 1e-10);
+            for (i, s) in streaming_results.iter().enumerate() {
+                approx::assert_relative_eq!(s.0, fast_ref[i], epsilon = 1e-10);
+                approx::assert_relative_eq!(s.1, slow_ref[i], epsilon = 1e-10);
             }
         }
     }

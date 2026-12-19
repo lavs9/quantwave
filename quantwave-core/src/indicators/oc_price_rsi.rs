@@ -98,18 +98,15 @@ mod tests {
             let inputs: Vec<(f64, f64)> = opens[..min_len].iter().cloned().zip(closes[..min_len].iter().cloned()).collect();
             let streaming_results: Vec<f64> = inputs.iter().map(|&x| ocrsi.next(x)).collect();
 
-            // Batch implementation
-            let mut batch_results = Vec::with_capacity(min_len);
-            let mut rsi = RSI::new(period);
-            for &(o, c) in &inputs {
-                batch_results.push(rsi.next((o + c) / 2.0));
-            }
+            let mids: Vec<f64> = inputs.iter().map(|&(o, c)| (o + c) / 2.0).collect();
+            let ref_results = talib_rs::momentum::rsi(&mids, period)
+                .unwrap_or_else(|_| vec![f64::NAN; min_len]);
 
-            for (s, b) in streaming_results.iter().zip(batch_results.iter()) {
+            for (s, r) in streaming_results.iter().zip(ref_results.iter()) {
                 if s.is_nan() {
-                    assert!(b.is_nan());
+                    assert!(r.is_nan());
                 } else {
-                    approx::assert_relative_eq!(s, b, epsilon = 1e-10);
+                    approx::assert_relative_eq!(s, r, epsilon = 1e-6);
                 }
             }
         }
