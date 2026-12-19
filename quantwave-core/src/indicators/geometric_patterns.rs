@@ -992,14 +992,46 @@ mod tests {
 
             let mut streaming = GeometricPatternScanner::new(2);
             let streaming_res: Vec<_> = adj.iter().map(|&x| streaming.next(x)).collect();
+            let (batch_flags, batch_hss) = run_scanner(&adj);
 
-            let mut batch = GeometricPatternScanner::new(2);
-            let batch_res: Vec<_> = adj.iter().map(|&x| batch.next(x)).collect();
+            prop_assert_eq!(streaming_res.len(), batch_flags.len());
+            for (bar_idx, s) in streaming_res.iter().enumerate() {
+                let bf = &batch_flags[bar_idx];
+                let bh = &batch_hss[bar_idx];
+                prop_assert_eq!(s.1.as_ref().map(|f| f.id), bf.as_ref().map(|f| f.id));
+                prop_assert_eq!(s.2.as_ref().map(|h| h.id), bh.as_ref().map(|h| h.id));
 
-            prop_assert_eq!(streaming_res.len(), batch_res.len());
-            for (s, b) in streaming_res.iter().zip(batch_res.iter()) {
-                prop_assert_eq!(s.1.as_ref().map(|f| f.id), b.1.as_ref().map(|f| f.id));
-                prop_assert_eq!(s.2.as_ref().map(|h| h.id), b.2.as_ref().map(|h| h.id));
+                // Independent structural & causal invariants (anti-lookahead + geometry)
+                if let Some(flag) = &s.1 {
+                    prop_assert!(flag.breakout_confirmed);
+                    prop_assert_eq!(flag.flag_end_bar, bar_idx + 1);
+                    prop_assert!(flag.pole_start_bar < flag.pole_end_bar);
+                    prop_assert!(flag.pole_length > 0.0 && flag.pole_length_atr > 0.0);
+                    prop_assert!(flag.max_retrace_pct <= 61.8 + 1e-9);
+                    prop_assert!(flag.pullbacks >= flag.pushes);
+                }
+                if let Some(hs) = &s.2 {
+                    prop_assert!(hs.breakout_confirmed);
+                    prop_assert!(hs.rs_bar <= bar_idx);
+                    prop_assert!(
+                        hs.ls_bar < hs.neck1_bar
+                            && hs.neck1_bar < hs.head_bar
+                            && hs.head_bar < hs.neck2_bar
+                            && hs.neck2_bar < hs.rs_bar
+                    );
+                    prop_assert!(hs.height > 0.0 && hs.height_atr > 0.0);
+                    if hs.is_bearish {
+                        prop_assert!(
+                            adj[hs.head_bar].0 > adj[hs.ls_bar].0
+                                && adj[hs.head_bar].0 > adj[hs.rs_bar].0
+                        );
+                    } else {
+                        prop_assert!(
+                            adj[hs.head_bar].1 < adj[hs.ls_bar].1
+                                && adj[hs.head_bar].1 < adj[hs.rs_bar].1
+                        );
+                    }
+                }
             }
         }
     }

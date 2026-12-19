@@ -1400,6 +1400,303 @@ mod tests {
         assert_eq!(fvg_stream_results, fvg_batch_results);
     }
 
+    fn choch_reference(bars: &[(f64, f64, f64)], swing_strength: usize) -> Vec<ChochState> {
+        let strength = swing_strength.max(1);
+        let win = 2 * strength + 1;
+        let mut trend = StructureTrend::Undetermined;
+        let mut last_break = None;
+        let (mut prev_sh, mut last_sh): (Option<SmcSwingPoint>, Option<SmcSwingPoint>) =
+            (None, None);
+        let (mut prev_sl, mut last_sl): (Option<SmcSwingPoint>, Option<SmcSwingPoint>) =
+            (None, None);
+        let (mut broken_high, mut broken_low) = (false, false);
+        let mut out = Vec::with_capacity(bars.len());
+
+        for (curr_bar, &(_high, _low, close)) in bars.iter().enumerate() {
+            if curr_bar + 1 >= win {
+                let start = curr_bar + 1 - win;
+                let center = start + strength;
+                let center_h = bars[center].0;
+                let center_l = bars[center].1;
+
+                let is_sh = (start..=curr_bar).filter(|&i| i != center).all(|i| {
+                    if i < center {
+                        bars[i].0 <= center_h
+                    } else {
+                        bars[i].0 < center_h
+                    }
+                });
+                let is_sl = (start..=curr_bar).filter(|&i| i != center).all(|i| {
+                    if i < center {
+                        bars[i].1 >= center_l
+                    } else {
+                        bars[i].1 > center_l
+                    }
+                });
+
+                if is_sh {
+                    prev_sh = last_sh;
+                    last_sh = Some(SmcSwingPoint {
+                        bar: center,
+                        price: center_h,
+                        swing_type: SwingType::High,
+                    });
+                    broken_high = false;
+                }
+                if is_sl {
+                    prev_sl = last_sl;
+                    last_sl = Some(SmcSwingPoint {
+                        bar: center,
+                        price: center_l,
+                        swing_type: SwingType::Low,
+                    });
+                    broken_low = false;
+                }
+                if trend == StructureTrend::Undetermined
+                    && let (Some(sh), Some(psh), Some(sl), Some(psl)) =
+                        (last_sh, prev_sh, last_sl, prev_sl)
+                {
+                    if sh.price > psh.price && sl.price > psl.price {
+                        trend = StructureTrend::Bullish;
+                    } else if sh.price < psh.price && sl.price < psl.price {
+                        trend = StructureTrend::Bearish;
+                    }
+                }
+            }
+
+            let mut triggered = false;
+            if let Some(sh) = last_sh
+                && !broken_high
+                && close > sh.price
+            {
+                let b_type = if trend == StructureTrend::Bullish {
+                    StructureBreakType::Bos
+                } else {
+                    trend = StructureTrend::Bullish;
+                    StructureBreakType::Choch
+                };
+                broken_high = true;
+                last_break = Some(StructureBreakEvent {
+                    break_type: b_type,
+                    direction: StructureBreakDirection::Bullish,
+                    level: sh.price,
+                    broken_swing_bar: sh.bar,
+                    trigger_bar: curr_bar,
+                    trigger_price: close,
+                });
+                triggered = true;
+            }
+            if !triggered
+                && let Some(sl) = last_sl
+                && !broken_low
+                && close < sl.price
+            {
+                let b_type = if trend == StructureTrend::Bearish {
+                    StructureBreakType::Bos
+                } else {
+                    trend = StructureTrend::Bearish;
+                    StructureBreakType::Choch
+                };
+                broken_low = true;
+                last_break = Some(StructureBreakEvent {
+                    break_type: b_type,
+                    direction: StructureBreakDirection::Bearish,
+                    level: sl.price,
+                    broken_swing_bar: sl.bar,
+                    trigger_bar: curr_bar,
+                    trigger_price: close,
+                });
+            }
+
+            out.push(ChochState {
+                trend,
+                last_break,
+                last_swing_high: last_sh,
+                last_swing_low: last_sl,
+                bar_index: curr_bar,
+            });
+        }
+        out
+    }
+
+    fn order_block_reference(
+        ohlc: &[(f64, f64, f64, f64)],
+        max_active_blocks: usize,
+    ) -> Vec<OrderBlockState> {
+        let min_disp = 0.0;
+        let mut active: Vec<OrderBlockZone> = Vec::new();
+        let mut latest_formed = None;
+        let mut next_id = 1u64;
+        let mut out = Vec::with_capacity(ohlc.len());
+
+        for (curr_bar, &(open, high, low, close)) in ohlc.iter().enumerate() {
+            active.retain(|b| b.mitigation != MitigationStatus::FullyMitigated);
+            for b in &mut active {
+                match b.block_type {
+                    OrderBlockType::Bullish if low <= b.zone_high => {
+                        if close < b.zone_low {
+                            b.mitigation = MitigationStatus::FullyMitigated;
+                            b.mitigation_bar = Some(curr_bar);
+                        } else if b.mitigation == MitigationStatus::Unmitigated {
+                            b.mitigation = MitigationStatus::PartiallyMitigated;
+                            b.mitigation_bar = Some(curr_bar);
+                        }
+                    }
+                    OrderBlockType::Bearish if high >= b.zone_low => {
+                        if close > b.zone_high {
+                            b.mitigation = MitigationStatus::FullyMitigated;
+                            b.mitigation_bar = Some(curr_bar);
+                        } else if b.mitigation == MitigationStatus::Unmitigated {
+                            b.mitigation = MitigationStatus::PartiallyMitigated;
+                            b.mitigation_bar = Some(curr_bar);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if curr_bar > 0 {
+                let (po, ph, pl, pc) = ohlc[curr_bar - 1];
+                let prev_range = (ph - pl).max(1e-12);
+                if pc < po && close > open && close > ph && (close - open) / prev_range >= min_disp
+                {
+                    let z = OrderBlockZone {
+                        id: next_id,
+                        block_type: OrderBlockType::Bullish,
+                        bar_index: curr_bar - 1,
+                        trigger_bar: curr_bar,
+                        open: po,
+                        high: ph,
+                        low: pl,
+                        close: pc,
+                        zone_high: ph,
+                        zone_low: pl,
+                        mitigation: MitigationStatus::Unmitigated,
+                        mitigation_bar: None,
+                    };
+                    next_id += 1;
+                    latest_formed = Some(z);
+                    active.push(z);
+                } else if pc > po
+                    && close < open
+                    && close < pl
+                    && (open - close) / prev_range >= min_disp
+                {
+                    let z = OrderBlockZone {
+                        id: next_id,
+                        block_type: OrderBlockType::Bearish,
+                        bar_index: curr_bar - 1,
+                        trigger_bar: curr_bar,
+                        open: po,
+                        high: ph,
+                        low: pl,
+                        close: pc,
+                        zone_high: ph,
+                        zone_low: pl,
+                        mitigation: MitigationStatus::Unmitigated,
+                        mitigation_bar: None,
+                    };
+                    next_id += 1;
+                    latest_formed = Some(z);
+                    active.push(z);
+                }
+            }
+            while active.len() > max_active_blocks.max(1) {
+                active.remove(0);
+            }
+            out.push(OrderBlockState {
+                active_blocks: active.clone(),
+                latest_formed,
+                bar_index: curr_bar,
+            });
+        }
+        out
+    }
+
+    fn fvg_reference(
+        bars: &[(f64, f64, f64)],
+        min_gap_size: f64,
+        max_active_gaps: usize,
+    ) -> Vec<FvgState> {
+        let mut active: Vec<FairValueGapZone> = Vec::new();
+        let mut latest_gap = None;
+        let mut next_id = 1u64;
+        let mut out = Vec::with_capacity(bars.len());
+
+        for (curr_bar, &(high, low, _close)) in bars.iter().enumerate() {
+            active.retain(|g| g.mitigation != MitigationStatus::FullyMitigated);
+            for g in &mut active {
+                match g.direction {
+                    FvgDirection::Bullish if low < g.zone_high => {
+                        if low <= g.zone_low {
+                            g.mitigation = MitigationStatus::FullyMitigated;
+                            g.mitigation_bar = Some(curr_bar);
+                        } else if g.mitigation == MitigationStatus::Unmitigated {
+                            g.mitigation = MitigationStatus::PartiallyMitigated;
+                            g.mitigation_bar = Some(curr_bar);
+                        }
+                    }
+                    FvgDirection::Bearish if high > g.zone_low => {
+                        if high >= g.zone_high {
+                            g.mitigation = MitigationStatus::FullyMitigated;
+                            g.mitigation_bar = Some(curr_bar);
+                        } else if g.mitigation == MitigationStatus::Unmitigated {
+                            g.mitigation = MitigationStatus::PartiallyMitigated;
+                            g.mitigation_bar = Some(curr_bar);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if curr_bar >= 2 {
+                let (h2, l2, _) = bars[curr_bar - 2];
+                if low > h2 {
+                    let gap_size = low - h2;
+                    if gap_size >= min_gap_size && gap_size > 0.0 {
+                        let g = FairValueGapZone {
+                            id: next_id,
+                            direction: FvgDirection::Bullish,
+                            bar_index: curr_bar,
+                            zone_high: low,
+                            zone_low: h2,
+                            gap_size,
+                            mitigation: MitigationStatus::Unmitigated,
+                            mitigation_bar: None,
+                        };
+                        next_id += 1;
+                        latest_gap = Some(g);
+                        active.push(g);
+                    }
+                } else if high < l2 {
+                    let gap_size = l2 - high;
+                    if gap_size >= min_gap_size && gap_size > 0.0 {
+                        let g = FairValueGapZone {
+                            id: next_id,
+                            direction: FvgDirection::Bearish,
+                            bar_index: curr_bar,
+                            zone_high: l2,
+                            zone_low: high,
+                            gap_size,
+                            mitigation: MitigationStatus::Unmitigated,
+                            mitigation_bar: None,
+                        };
+                        next_id += 1;
+                        latest_gap = Some(g);
+                        active.push(g);
+                    }
+                }
+            }
+            while active.len() > max_active_gaps.max(1) {
+                active.remove(0);
+            }
+            out.push(FvgState {
+                active_gaps: active.clone(),
+                latest_gap,
+                bar_index: curr_bar,
+            });
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_choch_parity(
@@ -1423,7 +1720,9 @@ mod tests {
             }
 
             let batch_outs = choch_batch(&bars, 3);
-            prop_assert_eq!(stream_outs, batch_outs);
+            let ref_outs = choch_reference(&bars, 3);
+            prop_assert_eq!(&stream_outs, &batch_outs);
+            prop_assert_eq!(&stream_outs, &ref_outs);
         }
 
         #[test]
@@ -1442,8 +1741,10 @@ mod tests {
             let mut streaming = OrderBlock::new(15);
             let stream_outs: Vec<_> = ohlc.iter().map(|&b| streaming.next(b)).collect();
             let batch_outs = order_block_batch(&ohlc, 15);
+            let ref_outs = order_block_reference(&ohlc, 15);
 
-            prop_assert_eq!(stream_outs, batch_outs);
+            prop_assert_eq!(&stream_outs, &batch_outs);
+            prop_assert_eq!(&stream_outs, &ref_outs);
         }
 
         #[test]
@@ -1464,8 +1765,10 @@ mod tests {
             let mut streaming = FairValueGap::new(0.5, 10);
             let stream_outs: Vec<_> = bars.iter().map(|&b| streaming.next(b)).collect();
             let batch_outs = fair_value_gap_batch(&bars, 0.5, 10);
+            let ref_outs = fvg_reference(&bars, 0.5, 10);
 
-            prop_assert_eq!(stream_outs, batch_outs);
+            prop_assert_eq!(&stream_outs, &batch_outs);
+            prop_assert_eq!(&stream_outs, &ref_outs);
         }
     }
 }

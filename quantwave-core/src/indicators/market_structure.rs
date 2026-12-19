@@ -963,6 +963,123 @@ mod tests {
         assert_relative_eq!(reclaim.bull_depth, 1.0);
     }
 
+    fn ta_atr_reference(bars: &[(f64, f64, f64)], period: usize) -> Vec<f64> {
+        let mut out = Vec::with_capacity(bars.len());
+        let mut sum = 0.0;
+        let mut atr = 0.0;
+        for i in 0..bars.len() {
+            if i == 0 {
+                out.push(f64::NAN);
+                continue;
+            }
+            let (h, l, _) = bars[i];
+            let pc = bars[i - 1].2;
+            let tr = (h - l).max((h - pc).abs()).max((l - pc).abs());
+            if i < period {
+                sum += tr;
+                out.push(f64::NAN);
+            } else if i == period {
+                atr = (sum + tr) / period as f64;
+                out.push(atr);
+            } else {
+                atr = (atr * (period - 1) as f64 + tr) / period as f64;
+                out.push(atr);
+            }
+        }
+        out
+    }
+
+    fn price_imbalance_reference(
+        bars: &[(f64, f64, f64)],
+        atr_period: usize,
+        size_k: f64,
+    ) -> Vec<(bool, bool, bool, bool, usize)> {
+        let atrs = ta_atr_reference(bars, atr_period);
+        let mut bull_top = f64::NAN;
+        let mut bull_bottom = f64::NAN;
+        let mut bull_formed = None::<usize>;
+        let mut bull_filled = None::<usize>;
+        let mut bear_top = f64::NAN;
+        let mut bear_bottom = f64::NAN;
+        let mut bear_formed = None::<usize>;
+        let mut bear_filled = None::<usize>;
+        let mut out = Vec::with_capacity(bars.len());
+
+        for (i, &(high, low, _)) in bars.iter().enumerate() {
+            if i >= 2 {
+                let h2 = bars[i - 2].0;
+                if low > h2 {
+                    bull_top = low;
+                    bull_bottom = h2;
+                    bull_formed = Some(i);
+                    bull_filled = None;
+                } else if bull_bottom.is_finite() && low <= bull_bottom {
+                    bull_filled = Some(i);
+                }
+
+                let l2 = bars[i - 2].1;
+                if high < l2 {
+                    bear_top = l2;
+                    bear_bottom = high;
+                    bear_formed = Some(i);
+                    bear_filled = None;
+                } else if bear_top.is_finite() && high >= bear_top {
+                    bear_filled = Some(i);
+                }
+            }
+            let bull_gap = bull_top - bull_bottom;
+            let bear_gap = bear_top - bear_bottom;
+            let atr = atrs[i];
+            let bull_open = match (bull_formed, bull_filled) {
+                (Some(b), Some(d)) => b > d,
+                (Some(_), None) => true,
+                _ => false,
+            };
+            let bear_open = match (bear_formed, bear_filled) {
+                (Some(b), Some(d)) => b > d,
+                (Some(_), None) => true,
+                _ => false,
+            };
+            let bull_ok = atr.is_finite() && bull_gap.is_finite() && bull_gap > size_k * atr;
+            let bear_ok = atr.is_finite() && bear_gap.is_finite() && bear_gap >= size_k * atr;
+            out.push((bull_open, bear_open, bull_ok, bear_ok, i));
+        }
+        out
+    }
+
+    fn extreme_reclaim_reference(
+        bars: &[(f64, f64, f64)],
+        window: usize,
+        atr_period: usize,
+        size_k: f64,
+    ) -> Vec<(bool, bool, bool, bool)> {
+        let atrs = ta_atr_reference(bars, atr_period);
+        let mut out = Vec::with_capacity(bars.len());
+        for (i, &(high, low, close)) in bars.iter().enumerate() {
+            if i < window {
+                out.push((false, false, false, false));
+                continue;
+            }
+            let win = &bars[(i - window)..i];
+            let bull_level = win.iter().map(|b| b.1).fold(f64::INFINITY, f64::min);
+            let bear_level = win.iter().map(|b| b.0).fold(f64::NEG_INFINITY, f64::max);
+            let bull_pierce = low <= bull_level;
+            let bull_reclaim = close > bull_level;
+            let bear_pierce = high >= bear_level;
+            let bear_reclaim = close < bear_level;
+            let atr = atrs[i];
+            let bull_ok = atr.is_finite() && (bull_level - low) >= size_k * atr;
+            let bear_ok = atr.is_finite() && (high - bear_level) >= size_k * atr;
+            out.push((
+                bull_pierce && bull_reclaim && bull_ok,
+                bear_pierce && bear_reclaim && bear_ok,
+                bull_pierce,
+                bear_reclaim,
+            ));
+        }
+        out
+    }
+
     proptest! {
         #[test]
         fn test_price_imbalance_parity(
@@ -976,15 +1093,14 @@ mod tests {
                 (high, low, c.clamp(low, high))
             }).collect();
             let mut a = PriceImbalance::new(atr_period, size_k);
-            let mut b = PriceImbalance::new(atr_period, size_k);
-            for bar in bars {
+            let refs = price_imbalance_reference(&bars, atr_period, size_k);
+            for (bar, r) in bars.into_iter().zip(refs.into_iter()) {
                 let sa = a.next(bar);
-                let sb = b.next(bar);
-                prop_assert_eq!(sa.bull_open, sb.bull_open);
-                prop_assert_eq!(sa.bear_open, sb.bear_open);
-                prop_assert_eq!(sa.bull_size_ok, sb.bull_size_ok);
-                prop_assert_eq!(sa.bear_size_ok, sb.bear_size_ok);
-                prop_assert_eq!(sa.bar_index, sb.bar_index);
+                prop_assert_eq!(sa.bull_open, r.0);
+                prop_assert_eq!(sa.bear_open, r.1);
+                prop_assert_eq!(sa.bull_size_ok, r.2);
+                prop_assert_eq!(sa.bear_size_ok, r.3);
+                prop_assert_eq!(sa.bar_index, r.4);
             }
         }
 
@@ -1001,14 +1117,13 @@ mod tests {
                 (high, low, c.clamp(low, high))
             }).collect();
             let mut a = ExtremeReclaim::new(window, atr_period, size_k);
-            let mut b = ExtremeReclaim::new(window, atr_period, size_k);
-            for bar in bars {
+            let refs = extreme_reclaim_reference(&bars, window, atr_period, size_k);
+            for (bar, r) in bars.into_iter().zip(refs.into_iter()) {
                 let sa = a.next(bar);
-                let sb = b.next(bar);
-                prop_assert_eq!(sa.bullish, sb.bullish);
-                prop_assert_eq!(sa.bearish, sb.bearish);
-                prop_assert_eq!(sa.bull_pierce, sb.bull_pierce);
-                prop_assert_eq!(sa.bear_reclaim, sb.bear_reclaim);
+                prop_assert_eq!(sa.bullish, r.0);
+                prop_assert_eq!(sa.bearish, r.1);
+                prop_assert_eq!(sa.bull_pierce, r.2);
+                prop_assert_eq!(sa.bear_reclaim, r.3);
             }
         }
     }
@@ -1051,9 +1166,101 @@ mod tests {
         // (parity test + "no invalid transitions" + basic bullish test provide the real verification)
     }
 
-    fn batch_market_structure(data: &[(f64, f64)], strength: usize) -> Vec<MarketStructureState> {
-        let mut ms = MarketStructure::new(strength);
-        data.iter().map(|&(h, l)| ms.next((h, l))).collect()
+    fn market_structure_reference(
+        data: &[(f64, f64)],
+        strength: usize,
+    ) -> Vec<MarketStructureState> {
+        let min_dist = strength * 2;
+        let win = 2 * strength + 1;
+        let mut last_high: Option<SwingPoint> = None;
+        let mut last_low: Option<SwingPoint> = None;
+        let mut bias = Bias::Neutral;
+        let (mut bull_cnt, mut bear_cnt) = (0u32, 0u32);
+        let mut out = Vec::with_capacity(data.len());
+
+        for i in 0..data.len() {
+            let mut current_flip = None;
+            if i + 1 >= win {
+                let start = i + 1 - win;
+                let center = start + strength;
+                let (ch, cl) = data[center];
+                if data[start..=i].iter().all(|&(h, _)| h <= ch) {
+                    let sp = SwingPoint {
+                        bar: center,
+                        price: ch,
+                        is_high: true,
+                    };
+                    if let Some(last) = last_high {
+                        if sp.bar.saturating_sub(last.bar) >= min_dist {
+                            if sp.price > last.price {
+                                bull_cnt = bull_cnt.saturating_add(1);
+                                if bull_cnt >= 2 {
+                                    bias = Bias::Bullish;
+                                }
+                                last_high = Some(sp);
+                            } else if sp.price < last.price {
+                                if bias == Bias::Bullish && bull_cnt >= 2 {
+                                    current_flip = Some(FlipEvent {
+                                        is_bearish: true,
+                                        price: sp.price,
+                                        bar: sp.bar,
+                                        structure_strength: bull_cnt,
+                                    });
+                                    bias = Bias::Bearish;
+                                    bear_cnt = 1;
+                                } else {
+                                    last_high = Some(sp);
+                                }
+                            }
+                        }
+                    } else {
+                        last_high = Some(sp);
+                    }
+                }
+                if data[start..=i].iter().all(|&(_, l)| l >= cl) {
+                    let sp = SwingPoint {
+                        bar: center,
+                        price: cl,
+                        is_high: false,
+                    };
+                    if let Some(last) = last_low {
+                        if sp.bar.saturating_sub(last.bar) >= min_dist {
+                            if sp.price < last.price {
+                                bear_cnt = bear_cnt.saturating_add(1);
+                                if bear_cnt >= 2 {
+                                    bias = Bias::Bearish;
+                                }
+                                last_low = Some(sp);
+                            } else if sp.price > last.price {
+                                if bias == Bias::Bearish && bear_cnt >= 2 {
+                                    current_flip = Some(FlipEvent {
+                                        is_bearish: false,
+                                        price: sp.price,
+                                        bar: sp.bar,
+                                        structure_strength: bear_cnt,
+                                    });
+                                    bias = Bias::Bullish;
+                                    bull_cnt = 1;
+                                } else {
+                                    last_low = Some(sp);
+                                }
+                            }
+                        }
+                    } else {
+                        last_low = Some(sp);
+                    }
+                }
+            }
+            out.push(MarketStructureState {
+                bias,
+                last_swing_high: last_high,
+                last_swing_low: last_low,
+                current_flip,
+                swing_depth_used: strength,
+                bar_index: i + 1,
+            });
+        }
+        out
     }
 
     proptest! {
@@ -1069,13 +1276,12 @@ mod tests {
             let mut streaming = MarketStructure::new(2);
             let streaming_res: Vec<_> = adj.iter().map(|&x| streaming.next(x)).collect();
 
-            let batch_res = batch_market_structure(&adj, 2);
+            let ref_res = market_structure_reference(&adj, 2);
 
-            prop_assert_eq!(streaming_res.len(), batch_res.len());
-            for (s, b) in streaming_res.iter().zip(batch_res.iter()) {
+            prop_assert_eq!(streaming_res.len(), ref_res.len());
+            for (s, b) in streaming_res.iter().zip(ref_res.iter()) {
                 prop_assert_eq!(s.bias, b.bias);
                 prop_assert_eq!(s.swing_depth_used, b.swing_depth_used);
-                // flip presence parity (exact bar/price may have boundary diffs in simple lag model)
                 prop_assert_eq!(s.current_flip.is_some(), b.current_flip.is_some());
 
                 // Parity across flat accessors matching Polars Struct fields:

@@ -703,16 +703,179 @@ pub const SR_INTERACTION_MONITOR_METADATA: IndicatorMetadata = IndicatorMetadata
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::indicators::market_structure::Bias;
     use proptest::prelude::*;
 
-    fn batch_sr(
+    struct RefLevel {
+        price: f64,
+        is_support: bool,
+        creation_bar: usize,
+        last_side: i8,
+        side_before_touch: i8,
+        approached: bool,
+        touched: bool,
+        breakout_happened: bool,
+        last_touch_bar: usize,
+    }
+
+    fn sr_reference(
         data: &[(f64, f64, f64)],
         strength: usize,
         touch_tol: f64,
         appr: f64,
-    ) -> Vec<SRMonitorOutput> {
-        let mut mon = SRInteractionMonitor::new(strength, touch_tol, appr);
-        data.iter().map(|&(h, l, c)| mon.next((h, l, c))).collect()
+    ) -> Vec<(Bias, Vec<(f64, SRInteractionType)>)> {
+        let min_dist = strength * 2;
+        let win = 2 * strength + 1;
+        let min_sep = touch_tol * 3.0;
+        let max_age = 80usize;
+        let max_levels = 64usize;
+
+        let (mut last_high, mut last_low): (Option<(usize, f64)>, Option<(usize, f64)>) =
+            (None, None);
+        let mut bias = Bias::Neutral;
+        let (mut bull_cnt, mut bear_cnt) = (0u32, 0u32);
+        let mut levels: Vec<RefLevel> = Vec::new();
+        let mut out = Vec::with_capacity(data.len());
+
+        for (i, &(high, low, close)) in data.iter().enumerate() {
+            let bar = i + 1;
+            let mut flip: Option<(bool, f64)> = None;
+            if i + 1 >= win {
+                let start = i + 1 - win;
+                let center = start + strength;
+                let (ch, cl) = (data[center].0, data[center].1);
+                if data[start..=i].iter().all(|&(h, _, _)| h <= ch) {
+                    if let Some((lb, lp)) = last_high {
+                        if center.saturating_sub(lb) >= min_dist {
+                            if ch > lp {
+                                bull_cnt = bull_cnt.saturating_add(1);
+                                if bull_cnt >= 2 {
+                                    bias = Bias::Bullish;
+                                }
+                                last_high = Some((center, ch));
+                            } else if ch < lp {
+                                if bias == Bias::Bullish && bull_cnt >= 2 {
+                                    flip = Some((true, ch));
+                                    bias = Bias::Bearish;
+                                    bear_cnt = 1;
+                                } else {
+                                    last_high = Some((center, ch));
+                                }
+                            }
+                        }
+                    } else {
+                        last_high = Some((center, ch));
+                    }
+                }
+                if data[start..=i].iter().all(|&(_, l, _)| l >= cl) {
+                    if let Some((lb, lp)) = last_low {
+                        if center.saturating_sub(lb) >= min_dist {
+                            if cl < lp {
+                                bear_cnt = bear_cnt.saturating_add(1);
+                                if bear_cnt >= 2 {
+                                    bias = Bias::Bearish;
+                                }
+                                last_low = Some((center, cl));
+                            } else if cl > lp {
+                                if bias == Bias::Bearish && bear_cnt >= 2 {
+                                    flip = Some((false, cl));
+                                    bias = Bias::Bullish;
+                                    bull_cnt = 1;
+                                } else {
+                                    last_low = Some((center, cl));
+                                }
+                            }
+                        }
+                    } else {
+                        last_low = Some((center, cl));
+                    }
+                }
+            }
+
+            levels.retain(|l| {
+                let aged = bar.saturating_sub(l.creation_bar) > max_age;
+                let inv = match flip {
+                    Some((true, fp)) => l.is_support && l.price > fp,
+                    Some((false, fp)) => !l.is_support && l.price < fp,
+                    None => false,
+                };
+                !aged && !inv
+            });
+
+            if levels.len() < max_levels {
+                for (is_support, price_opt) in [
+                    (false, last_high.map(|x| x.1)),
+                    (true, last_low.map(|x| x.1)),
+                ] {
+                    if let Some(price) = price_opt
+                        && !levels.iter().any(|l| (l.price - price).abs() < min_sep)
+                    {
+                        levels.push(RefLevel {
+                            price,
+                            is_support,
+                            creation_bar: bar,
+                            last_side: 0,
+                            side_before_touch: 0,
+                            approached: false,
+                            touched: false,
+                            breakout_happened: false,
+                            last_touch_bar: 0,
+                        });
+                    }
+                }
+            }
+
+            let mut evs = Vec::new();
+            for l in &mut levels {
+                let dist = (close - l.price).abs();
+                let side = if close < l.price {
+                    1
+                } else if close > l.price {
+                    -1
+                } else {
+                    0
+                };
+                if dist <= appr && !l.approached {
+                    evs.push((l.price, SRInteractionType::Approach));
+                    l.approached = true;
+                }
+                if l.last_touch_bar < bar {
+                    if l.price >= low - touch_tol && l.price <= high + touch_tol && !l.touched {
+                        l.side_before_touch = l.last_side;
+                        evs.push((l.price, SRInteractionType::Touch));
+                        l.touched = true;
+                        l.breakout_happened = false;
+                    }
+                    l.last_touch_bar = bar;
+                }
+                if l.last_side != 0 && side != 0 && side != l.last_side && !l.breakout_happened {
+                    evs.push((l.price, SRInteractionType::Breakout));
+                    l.breakout_happened = true;
+                }
+                if l.touched
+                    && l.side_before_touch != 0
+                    && side == l.side_before_touch
+                    && !l.breakout_happened
+                {
+                    evs.push((l.price, SRInteractionType::Reversal));
+                }
+                if l.breakout_happened && dist <= touch_tol {
+                    evs.push((l.price, SRInteractionType::Retest));
+                    l.breakout_happened = false;
+                }
+                if dist > appr {
+                    l.approached = false;
+                }
+                l.last_side = side;
+            }
+            evs.sort_by(|a, b| {
+                a.0.partial_cmp(&b.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| (a.1 as u8).cmp(&(b.1 as u8)))
+            });
+            out.push((bias, evs));
+        }
+        out
     }
 
     #[test]
@@ -794,19 +957,16 @@ mod tests {
             let mut streaming = SRInteractionMonitor::new(2, 0.25, 1.5);
             let streaming_res: Vec<_> = adj.iter().map(|&x| streaming.next(x)).collect();
 
-            let batch_res = batch_sr(&adj, 2, 0.25, 1.5);
+            let ref_res = sr_reference(&adj, 2, 0.25, 1.5);
 
-            prop_assert_eq!(streaming_res.len(), batch_res.len());
+            prop_assert_eq!(streaming_res.len(), ref_res.len());
 
-            for (s, b) in streaming_res.iter().zip(batch_res.iter()) {
-                // Structure parity is covered by market_structure tests
-                prop_assert_eq!(s.structure.bias, b.structure.bias);
-                // Interaction count parity (presence of events on the bar)
-                prop_assert_eq!(s.interactions.len(), b.interactions.len());
-                // Type presence parity for the events that fired
+            for (s, (r_bias, r_evs)) in streaming_res.iter().zip(ref_res.iter()) {
+                prop_assert_eq!(s.structure.bias, *r_bias);
+                prop_assert_eq!(s.interactions.len(), r_evs.len());
                 let s_types: Vec<_> = s.interactions.iter().map(|e| e.interaction).collect();
-                let b_types: Vec<_> = b.interactions.iter().map(|e| e.interaction).collect();
-                prop_assert_eq!(s_types, b_types);
+                let r_types: Vec<_> = r_evs.iter().map(|&(_, t)| t).collect();
+                prop_assert_eq!(s_types, r_types);
             }
         }
     }
