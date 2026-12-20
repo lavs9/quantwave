@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-20
+
+### Changed
+- **In-Place `.next()` Hot-Path Optimizations (`SMA`, `TalibSma`, `CDLDOJI`).**
+  - Replaced `RollingCandleAvg` in `CDLDOJI` with an inline `[f64; 10]` ring buffer, precomputed `FACTOR_DIV = 0.1 / 10.0`, conditional wrap-around (eliminating `% LOOKBACK`), `self.sum += hl - old` (shortening the loop-carried `sum` dependency chain), and a branchless body-threshold check (`#[inline]`), improving 100k-bar Criterion `qw_streaming` from **376.53 µs → 86.67 µs** (**4.34× faster**).
+  - Replaced `RingBuffer<f64>` in `SMA` with a flat `Vec<f64>` ring, precomputed `inv_period`, steady-state `self.sum += input - old`, and a pure read-only `#[cold] #[inline(never)] fn sum_window(buf: &[f64], filled: usize) -> f64` helper (keeping `&mut self` from escaping on the NaN/Inf recovery branch so LLVM keeps state in registers), improving 100k-bar Criterion `qw_streaming` from **247.65 µs → 80.37 µs** (**3.08× faster**) and `qw_next_batch` from **355.43 µs → 82.78 µs** (**4.29× faster**).
+  - Delegated `TalibSma` directly to `SMA::with_warmup(period, WarmupPolicy::Nan)` with `#[inline]` so both share the same single-source-of-truth streaming path with bit-identical batch/streaming parity and NaN self-healing preserved.
+
 ## [0.13.1] - 2026-12-19
 
 ### Changed
