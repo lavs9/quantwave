@@ -3,10 +3,10 @@
 QuantWave publishes **only measured numbers** from the reproducible harness in `benchmarks/`. No hand-written throughput claims.
 
 <!-- bench:meta:start -->
-**Last harness run:** 2026-12-19T03:40:08.115904+00:00
+**Last harness run:** 2026-12-20T11:44:55.885421+00:00
 **Harness version:** 2
 **Dataset:** 1,000,000 rows, seed `1364656129`
-**Host CPU:** arm · **RAM:** unknown · **OS:** Darwin 27.0.0
+**Host CPU:** x86_64 · **RAM:** 15.3 GB · **OS:** Linux 7.0.0-1021-aws
 
 Regenerate: `python benchmarks/harness.py && python scripts/render_benchmarks.py`
 <!-- bench:meta:end -->
@@ -41,10 +41,10 @@ Measured on **1,000,000** synthetic OHLCV rows (+ symbol column where noted).
 
 | Indicator | Mode | Time (ms) |
 |-----------|------|-----------|
-| SMA (20) | streaming | 7.7769 |
-| RSI (14) | streaming | 7.6260 |
-| LinearReg (20) | streaming | 14.2130 |
-| SuperTrend (10,3) | streaming | 8.3944 |
+| SMA (20) | streaming | 3.2300 |
+| RSI (14) | streaming | 5.4913 |
+| LinearReg (20) | streaming | 6.6228 |
+| SuperTrend (10,3) | streaming | 10.0035 |
 
 > Criterion HTML reports: `cargo bench -p quantwave-core --bench indicator_throughput` (100,000 rows per case).
 <!-- bench:throughput:end -->
@@ -58,12 +58,12 @@ Correctness pre-check on 1k rows passed before timing.
 
 | Library | Time (ms) |
 |---------|-----------|
-| QuantWave (.ta) | 4.6745 |
-| Polars rolling_mean | 8.7372 |
-| Pandas rolling | 4.6583 |
+| QuantWave (.ta) | 3.2788 |
+| Polars rolling_mean | 6.3549 |
+| Pandas rolling | 9.2440 |
 | TA-Lib | _not installed_ |
 
-**Library versions:** numpy 2.5.4, pandas 3.1.1, pandas_ta not_installed, polars 2.1.0, quantwave 0.13.1, talib not_installed
+**Library versions:** numpy 2.5.5, pandas 3.1.2, pandas_ta not_installed, polars 1.44.2, quantwave 0.13.2, talib not_installed
 <!-- bench:comparisons:end -->
 
 ## Streaming Latency
@@ -75,8 +75,8 @@ Source: `per_tick_instrumented` — real per-tick instrumentation, not batch ms 
 
 | Indicator | Mean (ns) | P99 (ns) |
 |-----------|-----------|----------|
-| SMA (20) | 44.1 | 84.0 |
-| RSI (14) | 35.6 | 42.0 |
+| SMA (20) | 32.5 | 32.0 |
+| RSI (14) | 36.9 | 38.0 |
 <!-- bench:latency:end -->
 
 ## Methodology
