@@ -1,12 +1,11 @@
 [package]
 name = "quantwave-wasm"
 version = "0.1.0"
-edition.workspace = true
-license.workspace = true
-authors.workspace = true
-repository.workspace = true
-homepage.workspace = true
-keywords.workspace = true
+edition = "2024"
+license = "MIT"
+authors = ["Mayank Lavania"]
+repository = "https://github.com/lavs9/quantwave"
+keywords = ["trading", "technical-analysis", "polars", "finance"]
 description = "wasm-bindgen bindings exposing quantwave-core streaming indicators to JS/WASM."
 publish = false
 
