@@ -7,9 +7,11 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use quantwave_core::ml::{
-    DifferentiableAtr, DifferentiableBollinger, DifferentiableEma, DifferentiableKalman,
-    DifferentiableMacd, DifferentiableRsi, KanIndicator, KanLayer, KanNetwork, KanTrainerConfig,
-    MlError, OnlineRidge, partial_fit_kan_step, train_kan_network,
+    DEFAULT_NORM_EPS, DEFAULT_REVIN_EPS, DifferentiableAtr, DifferentiableBollinger,
+    DifferentiableEma, DifferentiableKalman, DifferentiableMacd, DifferentiableRsi,
+    ExpandingScaler, KanIndicator, KanLayer, KanNetwork, KanTrainerConfig, MAD_GAUSSIAN_SCALE,
+    MlError, NormStats, NormalizerMode, OnlineRidge, RevIn, RollingRobustMad, RollingZScore,
+    partial_fit_kan_step, train_kan_network,
 };
 use quantwave_core::traits::Next;
 
@@ -20,6 +22,9 @@ fn ml_err_to_py(err: MlError) -> PyErr {
         )),
         MlError::InvalidParameter(val) => {
             PyValueError::new_err(format!("Invalid parameter value: {val}"))
+        }
+        MlError::InvalidWindow { name, min, got } => {
+            PyValueError::new_err(format!("Window {name} must be >= {min}, got {got}"))
         }
         MlError::InvalidGridRange(min, max) => PyValueError::new_err(format!(
             "Invalid grid range: [{min}, {max}] (min must be < max)"
@@ -916,6 +921,343 @@ impl PyOnlineRidge {
     }
 }
 
+fn mode_to_str(mode: NormalizerMode) -> &'static str {
+    match mode {
+        NormalizerMode::Training => "training",
+        NormalizerMode::Eval => "eval",
+        _ => "unknown",
+    }
+}
+
+fn parse_mode(mode: &str) -> PyResult<NormalizerMode> {
+    match mode {
+        "training" => Ok(NormalizerMode::Training),
+        "eval" => Ok(NormalizerMode::Eval),
+        other => Err(PyValueError::new_err(format!(
+            "Invalid normalizer mode {other:?}; expected 'training' or 'eval'"
+        ))),
+    }
+}
+
+fn stats_to_py(stats: Option<NormStats>) -> Option<(f64, f64)> {
+    stats.map(|s| (s.center, s.scale))
+}
+
+/// Causal trailing rolling z-score normalizer with explicit freeze/eval mode.
+#[pyclass(name = "RollingZScore", module = "quantwave.ml")]
+pub struct PyRollingZScore {
+    inner: RollingZScore,
+}
+
+#[pymethods]
+impl PyRollingZScore {
+    #[new]
+    #[pyo3(signature = (period, eps=DEFAULT_NORM_EPS))]
+    pub fn new(period: usize, eps: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: RollingZScore::with_eps(period, eps).map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn next(&mut self, value: f64) -> f64 {
+        self.inner.next(value)
+    }
+
+    pub fn batch(&mut self, values: Vec<f64>) -> Vec<f64> {
+        values.into_iter().map(|v| self.inner.next(v)).collect()
+    }
+
+    pub fn transform(&self, value: f64) -> f64 {
+        self.inner.transform(value)
+    }
+
+    pub fn inverse_transform(&self, normalized: f64) -> f64 {
+        self.inner.inverse_transform(normalized)
+    }
+
+    pub fn freeze(&mut self) {
+        self.inner.freeze();
+    }
+
+    pub fn unfreeze(&mut self) {
+        self.inner.unfreeze();
+    }
+
+    #[getter]
+    pub fn mode(&self) -> &'static str {
+        mode_to_str(self.inner.mode())
+    }
+
+    pub fn set_mode(&mut self, mode: &str) -> PyResult<()> {
+        self.inner.set_mode(parse_mode(mode)?);
+        Ok(())
+    }
+
+    pub fn stats(&self) -> Option<(f64, f64)> {
+        stats_to_py(self.inner.stats())
+    }
+
+    #[getter]
+    pub fn period(&self) -> usize {
+        self.inner.period()
+    }
+
+    #[getter]
+    pub fn eps(&self) -> f64 {
+        self.inner.eps()
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    pub fn to_json(&self) -> PyResult<String> {
+        self.inner.to_json().map_err(ml_err_to_py)
+    }
+
+    #[staticmethod]
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: RollingZScore::from_json(json_str).map_err(ml_err_to_py)?,
+        })
+    }
+}
+
+/// Outlier-resistant causal trailing median / MAD normalizer with explicit freeze/eval mode.
+#[pyclass(name = "RollingRobustMad", module = "quantwave.ml")]
+pub struct PyRollingRobustMad {
+    inner: RollingRobustMad,
+}
+
+#[pymethods]
+impl PyRollingRobustMad {
+    #[new]
+    #[pyo3(signature = (period, scale_factor=MAD_GAUSSIAN_SCALE, eps=DEFAULT_NORM_EPS))]
+    pub fn new(period: usize, scale_factor: f64, eps: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: RollingRobustMad::with_params(period, scale_factor, eps)
+                .map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn next(&mut self, value: f64) -> f64 {
+        self.inner.next(value)
+    }
+
+    pub fn batch(&mut self, values: Vec<f64>) -> Vec<f64> {
+        values.into_iter().map(|v| self.inner.next(v)).collect()
+    }
+
+    pub fn transform(&self, value: f64) -> f64 {
+        self.inner.transform(value)
+    }
+
+    pub fn inverse_transform(&self, normalized: f64) -> f64 {
+        self.inner.inverse_transform(normalized)
+    }
+
+    pub fn freeze(&mut self) {
+        self.inner.freeze();
+    }
+
+    pub fn unfreeze(&mut self) {
+        self.inner.unfreeze();
+    }
+
+    #[getter]
+    pub fn mode(&self) -> &'static str {
+        mode_to_str(self.inner.mode())
+    }
+
+    pub fn set_mode(&mut self, mode: &str) -> PyResult<()> {
+        self.inner.set_mode(parse_mode(mode)?);
+        Ok(())
+    }
+
+    pub fn stats(&self) -> Option<(f64, f64)> {
+        stats_to_py(self.inner.stats())
+    }
+
+    #[getter]
+    pub fn period(&self) -> usize {
+        self.inner.period()
+    }
+
+    #[getter]
+    pub fn scale_factor(&self) -> f64 {
+        self.inner.scale_factor()
+    }
+
+    #[getter]
+    pub fn eps(&self) -> f64 {
+        self.inner.eps()
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    pub fn to_json(&self) -> PyResult<String> {
+        self.inner.to_json().map_err(ml_err_to_py)
+    }
+
+    #[staticmethod]
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: RollingRobustMad::from_json(json_str).map_err(ml_err_to_py)?,
+        })
+    }
+}
+
+/// Strictly causal O(1) expanding z-score scaler (Welford) with explicit freeze/eval mode.
+#[pyclass(name = "ExpandingScaler", module = "quantwave.ml")]
+pub struct PyExpandingScaler {
+    inner: ExpandingScaler,
+}
+
+#[pymethods]
+impl PyExpandingScaler {
+    #[new]
+    #[pyo3(signature = (min_samples=2, eps=DEFAULT_NORM_EPS))]
+    pub fn new(min_samples: usize, eps: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: ExpandingScaler::with_eps(min_samples, eps).map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn next(&mut self, value: f64) -> f64 {
+        self.inner.next(value)
+    }
+
+    pub fn batch(&mut self, values: Vec<f64>) -> Vec<f64> {
+        values.into_iter().map(|v| self.inner.next(v)).collect()
+    }
+
+    pub fn transform(&self, value: f64) -> f64 {
+        self.inner.transform(value)
+    }
+
+    pub fn inverse_transform(&self, normalized: f64) -> f64 {
+        self.inner.inverse_transform(normalized)
+    }
+
+    pub fn freeze(&mut self) {
+        self.inner.freeze();
+    }
+
+    pub fn unfreeze(&mut self) {
+        self.inner.unfreeze();
+    }
+
+    #[getter]
+    pub fn mode(&self) -> &'static str {
+        mode_to_str(self.inner.mode())
+    }
+
+    pub fn set_mode(&mut self, mode: &str) -> PyResult<()> {
+        self.inner.set_mode(parse_mode(mode)?);
+        Ok(())
+    }
+
+    pub fn stats(&self) -> Option<(f64, f64)> {
+        stats_to_py(self.inner.stats())
+    }
+
+    #[getter]
+    pub fn min_samples(&self) -> usize {
+        self.inner.min_samples()
+    }
+
+    #[getter]
+    pub fn count(&self) -> usize {
+        self.inner.count()
+    }
+
+    #[getter]
+    pub fn eps(&self) -> f64 {
+        self.inner.eps()
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    pub fn to_json(&self) -> PyResult<String> {
+        self.inner.to_json().map_err(ml_err_to_py)
+    }
+
+    #[staticmethod]
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: ExpandingScaler::from_json(json_str).map_err(ml_err_to_py)?,
+        })
+    }
+}
+
+/// Reversible Instance Normalization (`RevIN`, Kim et al., ICLR 2022).
+#[pyclass(name = "RevIn", module = "quantwave.ml")]
+pub struct PyRevIn {
+    inner: RevIn,
+}
+
+#[pymethods]
+impl PyRevIn {
+    #[new]
+    #[pyo3(signature = (eps=DEFAULT_REVIN_EPS, gamma=1.0, beta=0.0))]
+    pub fn new(eps: f64, gamma: f64, beta: f64) -> PyResult<Self> {
+        Ok(Self {
+            inner: RevIn::with_params(eps, gamma, beta).map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn normalize_window(&self, window: Vec<f64>) -> PyResult<(Vec<f64>, (f64, f64))> {
+        let (normed, stats) = self.inner.normalize_window(&window).map_err(ml_err_to_py)?;
+        Ok((normed, (stats.center, stats.scale)))
+    }
+
+    pub fn denormalize_window(
+        &self,
+        normalized: Vec<f64>,
+        stats: (f64, f64),
+    ) -> PyResult<Vec<f64>> {
+        self.inner
+            .denormalize_window(
+                &normalized,
+                NormStats {
+                    center: stats.0,
+                    scale: stats.1,
+                },
+            )
+            .map_err(ml_err_to_py)
+    }
+
+    #[getter]
+    pub fn eps(&self) -> f64 {
+        self.inner.eps()
+    }
+
+    #[getter]
+    pub fn gamma(&self) -> f64 {
+        self.inner.gamma()
+    }
+
+    #[getter]
+    pub fn beta(&self) -> f64 {
+        self.inner.beta()
+    }
+
+    pub fn to_json(&self) -> PyResult<String> {
+        self.inner.to_json().map_err(ml_err_to_py)
+    }
+
+    #[staticmethod]
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: RevIn::from_json(json_str).map_err(ml_err_to_py)?,
+        })
+    }
+}
+
 /// Registers the `quantwave._ml` classes and module functions into PyO3.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyKanNetwork>()?;
@@ -927,6 +1269,10 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDifferentiableBollinger>()?;
     m.add_class::<PyDifferentiableKalman>()?;
     m.add_class::<PyOnlineRidge>()?;
+    m.add_class::<PyRollingZScore>()?;
+    m.add_class::<PyRollingRobustMad>()?;
+    m.add_class::<PyExpandingScaler>()?;
+    m.add_class::<PyRevIn>()?;
 
     m.add_function(wrap_pyfunction!(py_extract_symbolic_formula, m)?)?;
     m.add_function(wrap_pyfunction!(py_extract_feature_importance, m)?)?;

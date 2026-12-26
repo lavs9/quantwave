@@ -23,6 +23,13 @@ pub enum MlError {
     #[error("parameter must be positive and finite, got {0}")]
     InvalidParameter(f64),
 
+    #[error("window {name} must be at least {min}, got {got}")]
+    InvalidWindow {
+        name: &'static str,
+        min: usize,
+        got: usize,
+    },
+
     #[error("layer list must not be empty")]
     EmptyNetwork,
 

@@ -29,6 +29,10 @@ if _ml_available:
     DifferentiableBollinger = _ml.DifferentiableBollinger
     DifferentiableKalman = _ml.DifferentiableKalman
     OnlineRidge = _ml.OnlineRidge
+    RollingZScore = _ml.RollingZScore
+    RollingRobustMad = _ml.RollingRobustMad
+    ExpandingScaler = _ml.ExpandingScaler
+    RevIn = _ml.RevIn
     extract_symbolic_formula = _ml.py_extract_symbolic_formula
     extract_feature_importance = _ml.py_extract_feature_importance
 else:
@@ -49,6 +53,10 @@ else:
     DifferentiableBollinger = _Dummy  # type: ignore
     DifferentiableKalman = _Dummy  # type: ignore
     OnlineRidge = _Dummy  # type: ignore
+    RollingZScore = _Dummy  # type: ignore
+    RollingRobustMad = _Dummy  # type: ignore
+    ExpandingScaler = _Dummy  # type: ignore
+    RevIn = _Dummy  # type: ignore
 
     def extract_symbolic_formula(*args: Any, **kwargs: Any) -> str:
         raise RuntimeError("quantwave._ml compiled extension is not available.")
@@ -66,6 +74,10 @@ __all__ = [
     "DifferentiableBollinger",
     "DifferentiableKalman",
     "OnlineRidge",
+    "RollingZScore",
+    "RollingRobustMad",
+    "ExpandingScaler",
+    "RevIn",
     "extract_symbolic_formula",
     "extract_feature_importance",
 ]

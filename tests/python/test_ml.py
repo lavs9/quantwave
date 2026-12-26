@@ -347,3 +347,49 @@ def test_volatility_clusterer_multiple_regimes():
     assert len(labels) >= 2, f"expected >1 regime label, got {labels}"
 
 
+def test_causal_normalizers_and_revin():
+    import math
+    from quantwave.ml import (
+        ExpandingScaler,
+        RevIn,
+        RollingRobustMad,
+        RollingZScore,
+    )
+
+    series = [10.0, 12.0, 14.0, 16.0, 18.0]
+
+    for cls, kwargs in (
+        (RollingZScore, {"period": 4}),
+        (RollingRobustMad, {"period": 4}),
+        (ExpandingScaler, {"min_samples": 3}),
+    ):
+        norm = cls(**kwargs)
+        assert norm.mode == "training"
+        out = norm.batch(series)
+        assert len(out) == len(series)
+        assert math.isfinite(out[-1])
+        frozen_stats = norm.stats()
+        assert frozen_stats is not None
+
+        norm.freeze()
+        assert norm.mode == "eval"
+        shocked = norm.next(500.0)
+        assert norm.stats() == frozen_stats
+        assert norm.inverse_transform(shocked) == pytest.approx(500.0, rel=1e-9)
+
+        restored = cls.from_json(norm.to_json())
+        assert restored.mode == "eval"
+        assert restored.stats() == frozen_stats
+        assert restored.transform(20.0) == pytest.approx(norm.transform(20.0), rel=1e-12)
+
+        with pytest.raises(ValueError, match="Invalid normalizer mode"):
+            norm.set_mode("bogus")
+
+    revin = RevIn(eps=1e-5, gamma=2.0, beta=-0.5)
+    normed, stats = revin.normalize_window(series)
+    assert revin.denormalize_window(normed, stats) == pytest.approx(series, rel=1e-9)
+    revin_rt = RevIn.from_json(revin.to_json())
+    assert revin_rt.gamma == 2.0
+    assert revin_rt.beta == -0.5
+
+

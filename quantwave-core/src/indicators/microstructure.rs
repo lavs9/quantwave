@@ -150,19 +150,64 @@ impl RollingCov {
         self.sum_dy2 = sdy2;
     }
 
+    /// Exact two-pass `(sxy, syy)` around the window mean, used when shifted-origin
+    /// accumulators experience cancellation from sudden scale jumps.
+    fn exact_centered_sums(&self) -> (f64, f64) {
+        let n = self.buf.len();
+        if n == 0 {
+            return (0.0, 0.0);
+        }
+        let n_f = n as f64;
+        let (mut tx, mut ty) = (0.0, 0.0);
+        for &(x, y) in self.buf.iter() {
+            tx += x;
+            ty += y;
+        }
+        let mx = tx / n_f;
+        let my = ty / n_f;
+        let (mut sxy, mut syy) = (0.0, 0.0);
+        for &(x, y) in self.buf.iter() {
+            let dx = x - mx;
+            let dy = y - my;
+            sxy += dx * dy;
+            syy += dy * dy;
+        }
+        (sxy, syy)
+    }
+
     /// Population covariance `Cov(X, Y)` over the current window.
     #[inline]
     fn cov_pop(&self) -> f64 {
+        const CANCELLATION_GUARD: f64 = 1e-4;
         let n_f = self.buf.len() as f64;
-        (self.sum_dxdy - (self.sum_dx * self.sum_dy) / n_f) / n_f
+        let corr = (self.sum_dx * self.sum_dy) / n_f;
+        let sxy = self.sum_dxdy - corr;
+        if sxy.abs() <= (self.sum_dxdy.abs() + corr.abs()) * CANCELLATION_GUARD {
+            let (exact_sxy, _) = self.exact_centered_sums();
+            exact_sxy / n_f
+        } else {
+            sxy / n_f
+        }
     }
 
     /// OLS slope `Cov(X, Y) / Var(Y)` over the current window.
     #[inline]
     fn beta_xy(&self) -> f64 {
+        const CANCELLATION_GUARD: f64 = 1e-4;
         let n_f = self.buf.len() as f64;
-        let sxy = self.sum_dxdy - (self.sum_dx * self.sum_dy) / n_f;
-        let syy = (self.sum_dy2 - (self.sum_dy * self.sum_dy) / n_f).max(0.0);
+        let corr_xy = (self.sum_dx * self.sum_dy) / n_f;
+        let corr_yy = (self.sum_dy * self.sum_dy) / n_f;
+        let sxy_fast = self.sum_dxdy - corr_xy;
+        let syy_fast = self.sum_dy2 - corr_yy;
+        let (sxy, syy) = if sxy_fast.abs()
+            <= (self.sum_dxdy.abs() + corr_xy.abs()) * CANCELLATION_GUARD
+            || syy_fast <= (self.sum_dy2 + corr_yy) * CANCELLATION_GUARD
+        {
+            self.exact_centered_sums()
+        } else {
+            (sxy_fast, syy_fast)
+        };
+        let syy = syy.max(0.0);
         if syy <= 1e-18 { 0.0 } else { sxy / syy }
     }
 }
