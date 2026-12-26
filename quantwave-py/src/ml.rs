@@ -8,10 +8,13 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use quantwave_core::ml::{
     DEFAULT_NORM_EPS, DEFAULT_REVIN_EPS, DifferentiableAtr, DifferentiableBollinger,
-    DifferentiableEma, DifferentiableKalman, DifferentiableMacd, DifferentiableRsi,
-    ExpandingScaler, KanIndicator, KanLayer, KanNetwork, KanTrainerConfig, MAD_GAUSSIAN_SCALE,
-    MlError, NormStats, NormalizerMode, OnlineRidge, RevIn, RollingRobustMad, RollingZScore,
-    partial_fit_kan_step, train_kan_network,
+    DifferentiableEma, DifferentiableKalman, DifferentiableMacd, DifferentiableRsi, DriftMonitor,
+    DriftReason, DriftStatus, ExpandingScaler, FuzzyEncoder, FuzzyTerm, KanIndicator, KanLayer,
+    KanNetwork, KanTrainerConfig, MAD_GAUSSIAN_SCALE, MembershipShape, MlError, NormStats,
+    NormalizerMode, OnlineRidge, RevIn, RollingRobustMad, RollingZScore, StreamingWindowBuffer,
+    TensorLayout, WindowedTensorBuilder, build_multi_asset_tensor, build_volume_bars,
+    cyclical_encode, cyclical_session_encoding, normalize_regime_probs, partial_fit_kan_step,
+    phase_encoding, route_regime_experts, sinusoidal_position_encoding, train_kan_network,
 };
 use quantwave_core::traits::Next;
 
@@ -1273,9 +1276,365 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyRollingRobustMad>()?;
     m.add_class::<PyExpandingScaler>()?;
     m.add_class::<PyRevIn>()?;
+    m.add_class::<PyWindowedTensorBuilder>()?;
+    m.add_class::<PyStreamingWindowBuffer>()?;
+    m.add_class::<PyFuzzyEncoder>()?;
+    m.add_class::<PyDriftMonitor>()?;
 
     m.add_function(wrap_pyfunction!(py_extract_symbolic_formula, m)?)?;
     m.add_function(wrap_pyfunction!(py_extract_feature_importance, m)?)?;
+    m.add_function(wrap_pyfunction!(py_cyclical_encode, m)?)?;
+    m.add_function(wrap_pyfunction!(py_cyclical_session_encoding, m)?)?;
+    m.add_function(wrap_pyfunction!(py_phase_encoding, m)?)?;
+    m.add_function(wrap_pyfunction!(py_sinusoidal_position_encoding, m)?)?;
+    m.add_function(wrap_pyfunction!(py_normalize_regime_probs, m)?)?;
+    m.add_function(wrap_pyfunction!(py_route_regime_experts, m)?)?;
+    m.add_function(wrap_pyfunction!(py_build_multi_asset_tensor, m)?)?;
+    m.add_function(wrap_pyfunction!(py_build_volume_bars, m)?)?;
 
     Ok(())
+}
+
+fn parse_layout(layout: &str) -> PyResult<TensorLayout> {
+    match layout {
+        "bar_major" => Ok(TensorLayout::BarMajor),
+        "channel_major" => Ok(TensorLayout::ChannelMajor),
+        other => Err(PyValueError::new_err(format!(
+            "Invalid layout {other:?}; expected 'bar_major' or 'channel_major'"
+        ))),
+    }
+}
+
+fn drift_status_str(status: DriftStatus) -> &'static str {
+    match status {
+        DriftStatus::Stable => "stable",
+        DriftStatus::Warning => "warning",
+        DriftStatus::Drift => "drift",
+        _ => "unknown",
+    }
+}
+
+fn drift_reason_str(reason: DriftReason) -> &'static str {
+    match reason {
+        DriftReason::None => "none",
+        DriftReason::ResidualShift => "residual_shift",
+        DriftReason::Changepoint => "changepoint",
+        DriftReason::ResidualShiftAndChangepoint => "residual_shift_and_changepoint",
+        _ => "unknown",
+    }
+}
+
+/// Strictly causal 3D sliding-window tensor builder.
+#[pyclass(name = "WindowedTensorBuilder", module = "quantwave.ml")]
+pub struct PyWindowedTensorBuilder {
+    inner: WindowedTensorBuilder,
+}
+
+#[pymethods]
+impl PyWindowedTensorBuilder {
+    #[new]
+    #[pyo3(signature = (seq_len, num_features, layout="bar_major"))]
+    pub fn new(seq_len: usize, num_features: usize, layout: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: WindowedTensorBuilder::new(seq_len, num_features, parse_layout(layout)?)
+                .map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn build(&self, rows: Vec<f64>) -> PyResult<(Vec<f64>, (usize, usize, usize), Vec<bool>)> {
+        let tensor = self.inner.build(&rows).map_err(ml_err_to_py)?;
+        let shape = tensor.shape();
+        let valid_mask = tensor.valid_mask().to_vec();
+        Ok((tensor.into_data(), shape, valid_mask))
+    }
+}
+
+/// Live streaming window buffer matching `WindowedTensorBuilder` bit-identically.
+#[pyclass(name = "StreamingWindowBuffer", module = "quantwave.ml")]
+pub struct PyStreamingWindowBuffer {
+    inner: StreamingWindowBuffer,
+}
+
+#[pymethods]
+impl PyStreamingWindowBuffer {
+    #[new]
+    #[pyo3(signature = (seq_len, num_features, layout="bar_major"))]
+    pub fn new(seq_len: usize, num_features: usize, layout: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: StreamingWindowBuffer::new(seq_len, num_features, parse_layout(layout)?)
+                .map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn push(&mut self, row: Vec<f64>) -> PyResult<bool> {
+        self.inner.push(&row).map_err(ml_err_to_py)
+    }
+
+    pub fn window(&self) -> Option<(Vec<f64>, bool)> {
+        self.inner.window()
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.inner.is_ready()
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    pub fn to_json(&self) -> PyResult<String> {
+        self.inner.to_json().map_err(ml_err_to_py)
+    }
+
+    #[staticmethod]
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: StreamingWindowBuffer::from_json(json_str).map_err(ml_err_to_py)?,
+        })
+    }
+}
+
+/// Differentiable fuzzy membership encoder for neuro-fuzzy inputs.
+#[pyclass(name = "FuzzyEncoder", module = "quantwave.ml")]
+pub struct PyFuzzyEncoder {
+    inner: FuzzyEncoder,
+}
+
+#[pymethods]
+impl PyFuzzyEncoder {
+    #[staticmethod]
+    pub fn from_terms(terms: Vec<(String, String, Vec<f64>)>) -> PyResult<Self> {
+        let mut parsed = Vec::with_capacity(terms.len());
+        for (name, kind, params) in terms {
+            let shape = match (kind.as_str(), params.as_slice()) {
+                ("triangular", [l, p, r]) => MembershipShape::triangular(*l, *p, *r),
+                ("trapezoidal", [l, lp, hp, r]) => MembershipShape::trapezoidal(*l, *lp, *hp, *r),
+                ("gaussian", [c, w]) => MembershipShape::gaussian(*c, *w),
+                _ => {
+                    return Err(PyValueError::new_err(format!(
+                        "Invalid fuzzy term {name:?} ({kind:?}, len={}): expected triangular(3), trapezoidal(4), or gaussian(2)",
+                        params.len()
+                    )));
+                }
+            }
+            .map_err(ml_err_to_py)?;
+            parsed.push(FuzzyTerm::new(name, shape));
+        }
+        Ok(Self {
+            inner: FuzzyEncoder::new(parsed).map_err(ml_err_to_py)?,
+        })
+    }
+
+    #[staticmethod]
+    pub fn rsi() -> Self {
+        Self {
+            inner: FuzzyEncoder::rsi(),
+        }
+    }
+
+    #[staticmethod]
+    pub fn candle_body_ratio() -> Self {
+        Self {
+            inner: FuzzyEncoder::candle_body_ratio(),
+        }
+    }
+
+    #[staticmethod]
+    pub fn adx() -> Self {
+        Self {
+            inner: FuzzyEncoder::adx(),
+        }
+    }
+
+    #[staticmethod]
+    pub fn hurst() -> Self {
+        Self {
+            inner: FuzzyEncoder::hurst(),
+        }
+    }
+
+    pub fn term_names(&self) -> Vec<String> {
+        self.inner
+            .term_names()
+            .into_iter()
+            .map(ToOwned::to_owned)
+            .collect()
+    }
+
+    pub fn encode(&self, value: f64) -> Vec<f64> {
+        self.inner.encode(value)
+    }
+
+    pub fn derivatives(&self, value: f64) -> Vec<f64> {
+        self.inner.derivatives(value)
+    }
+
+    pub fn encode_batch(&self, values: Vec<f64>) -> Vec<f64> {
+        self.inner.encode_batch(&values)
+    }
+
+    pub fn to_json(&self) -> PyResult<String> {
+        self.inner.to_json().map_err(ml_err_to_py)
+    }
+
+    #[staticmethod]
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: FuzzyEncoder::from_json(json_str).map_err(ml_err_to_py)?,
+        })
+    }
+}
+
+/// Streaming drift detector combining frozen baseline z-shift with `PELT` changepoints.
+#[pyclass(name = "DriftMonitor", module = "quantwave.ml")]
+pub struct PyDriftMonitor {
+    inner: DriftMonitor,
+}
+
+#[pymethods]
+impl PyDriftMonitor {
+    #[new]
+    #[pyo3(signature = (window_size, baseline_mean, baseline_std, warn_z=2.5, drift_z=4.0, pelt_penalty=5.0, pelt_min_dist=4))]
+    pub fn new(
+        window_size: usize,
+        baseline_mean: f64,
+        baseline_std: f64,
+        warn_z: f64,
+        drift_z: f64,
+        pelt_penalty: f64,
+        pelt_min_dist: usize,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: DriftMonitor::new(
+                window_size,
+                baseline_mean,
+                baseline_std,
+                warn_z,
+                drift_z,
+                pelt_penalty,
+                pelt_min_dist,
+            )
+            .map_err(ml_err_to_py)?,
+        })
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (baseline_residuals, window_size, warn_z=2.5, drift_z=4.0, pelt_penalty=5.0, pelt_min_dist=4))]
+    pub fn from_baseline(
+        baseline_residuals: Vec<f64>,
+        window_size: usize,
+        warn_z: f64,
+        drift_z: f64,
+        pelt_penalty: f64,
+        pelt_min_dist: usize,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: DriftMonitor::from_baseline(
+                &baseline_residuals,
+                window_size,
+                warn_z,
+                drift_z,
+                pelt_penalty,
+                pelt_min_dist,
+            )
+            .map_err(ml_err_to_py)?,
+        })
+    }
+
+    pub fn update<'py>(&mut self, py: Python<'py>, residual: f64) -> PyResult<Bound<'py, PyDict>> {
+        let ev = self.inner.update(residual);
+        let d = PyDict::new(py);
+        d.set_item("bar_index", ev.bar_index)?;
+        d.set_item("status", drift_status_str(ev.status))?;
+        d.set_item("z_score", ev.z_score)?;
+        d.set_item("changepoints", ev.changepoints)?;
+        d.set_item("reason", drift_reason_str(ev.reason))?;
+        Ok(d)
+    }
+
+    pub fn detect_changepoints(&self, series: Vec<f64>) -> Vec<usize> {
+        self.inner.detect_changepoints(&series)
+    }
+
+    pub fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    pub fn to_json(&self) -> PyResult<String> {
+        self.inner.to_json().map_err(ml_err_to_py)
+    }
+
+    #[staticmethod]
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
+        Ok(Self {
+            inner: DriftMonitor::from_json(json_str).map_err(ml_err_to_py)?,
+        })
+    }
+}
+
+#[pyfunction]
+pub fn py_cyclical_encode(value: f64, period: f64) -> PyResult<(f64, f64)> {
+    cyclical_encode(value, period).map_err(ml_err_to_py)
+}
+
+#[pyfunction]
+pub fn py_cyclical_session_encoding(minute_of_day: f64, day_of_week: f64) -> PyResult<[f64; 4]> {
+    cyclical_session_encoding(minute_of_day, day_of_week).map_err(ml_err_to_py)
+}
+
+#[pyfunction]
+pub fn py_phase_encoding(phase_radians: f64) -> (f64, f64) {
+    phase_encoding(phase_radians)
+}
+
+#[pyfunction]
+pub fn py_sinusoidal_position_encoding(seq_len: usize, d_model: usize) -> PyResult<Vec<f64>> {
+    sinusoidal_position_encoding(seq_len, d_model).map_err(ml_err_to_py)
+}
+
+#[pyfunction]
+pub fn py_normalize_regime_probs(probs: Vec<f64>) -> PyResult<Vec<f64>> {
+    normalize_regime_probs(&probs).map_err(ml_err_to_py)
+}
+
+#[pyfunction]
+pub fn py_route_regime_experts(probs: Vec<f64>, expert_outputs: Vec<f64>) -> PyResult<f64> {
+    route_regime_experts(&probs, &expert_outputs).map_err(ml_err_to_py)
+}
+
+#[pyfunction]
+#[pyo3(signature = (asset_rows, seq_len, num_features, layout="bar_major"))]
+pub fn py_build_multi_asset_tensor(
+    asset_rows: Vec<Vec<f64>>,
+    seq_len: usize,
+    num_features: usize,
+    layout: &str,
+) -> PyResult<(Vec<f64>, (usize, usize, usize, usize), Vec<bool>)> {
+    let refs: Vec<&[f64]> = asset_rows.iter().map(Vec::as_slice).collect();
+    let tensor = build_multi_asset_tensor(&refs, seq_len, num_features, parse_layout(layout)?)
+        .map_err(ml_err_to_py)?;
+    let shape = tensor.shape();
+    let valid_mask = tensor.valid_mask().to_vec();
+    Ok((tensor.into_data(), shape, valid_mask))
+}
+
+#[pyfunction]
+pub fn py_build_volume_bars<'py>(
+    py: Python<'py>,
+    closes: Vec<f64>,
+    volumes: Vec<f64>,
+    bucket_size: f64,
+) -> PyResult<Vec<Bound<'py, PyDict>>> {
+    let bars = build_volume_bars(&closes, &volumes, bucket_size).map_err(ml_err_to_py)?;
+    let mut out = Vec::with_capacity(bars.len());
+    for bar in bars {
+        let d = PyDict::new(py);
+        d.set_item("open", bar.open)?;
+        d.set_item("high", bar.high)?;
+        d.set_item("low", bar.low)?;
+        d.set_item("close", bar.close)?;
+        d.set_item("vwap", bar.vwap)?;
+        out.push(d);
+    }
+    Ok(out)
 }

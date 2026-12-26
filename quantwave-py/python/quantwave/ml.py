@@ -33,8 +33,20 @@ if _ml_available:
     RollingRobustMad = _ml.RollingRobustMad
     ExpandingScaler = _ml.ExpandingScaler
     RevIn = _ml.RevIn
+    WindowedTensorBuilder = _ml.WindowedTensorBuilder
+    StreamingWindowBuffer = _ml.StreamingWindowBuffer
+    FuzzyEncoder = _ml.FuzzyEncoder
+    DriftMonitor = _ml.DriftMonitor
     extract_symbolic_formula = _ml.py_extract_symbolic_formula
     extract_feature_importance = _ml.py_extract_feature_importance
+    cyclical_encode = _ml.py_cyclical_encode
+    cyclical_session_encoding = _ml.py_cyclical_session_encoding
+    phase_encoding = _ml.py_phase_encoding
+    sinusoidal_position_encoding = _ml.py_sinusoidal_position_encoding
+    normalize_regime_probs = _ml.py_normalize_regime_probs
+    route_regime_experts = _ml.py_route_regime_experts
+    build_multi_asset_tensor = _ml.py_build_multi_asset_tensor
+    build_volume_bars = _ml.py_build_volume_bars
 else:
     # Fallback placeholders when extension is not built
     class _Dummy:
@@ -57,11 +69,39 @@ else:
     RollingRobustMad = _Dummy  # type: ignore
     ExpandingScaler = _Dummy  # type: ignore
     RevIn = _Dummy  # type: ignore
+    WindowedTensorBuilder = _Dummy  # type: ignore
+    StreamingWindowBuffer = _Dummy  # type: ignore
+    FuzzyEncoder = _Dummy  # type: ignore
+    DriftMonitor = _Dummy  # type: ignore
 
     def extract_symbolic_formula(*args: Any, **kwargs: Any) -> str:
         raise RuntimeError("quantwave._ml compiled extension is not available.")
 
     def extract_feature_importance(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def cyclical_encode(*args: Any, **kwargs: Any) -> Tuple[float, float]:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def cyclical_session_encoding(*args: Any, **kwargs: Any) -> List[float]:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def phase_encoding(*args: Any, **kwargs: Any) -> Tuple[float, float]:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def sinusoidal_position_encoding(*args: Any, **kwargs: Any) -> List[float]:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def normalize_regime_probs(*args: Any, **kwargs: Any) -> List[float]:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def route_regime_experts(*args: Any, **kwargs: Any) -> float:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def build_multi_asset_tensor(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("quantwave._ml compiled extension is not available.")
+
+    def build_volume_bars(*args: Any, **kwargs: Any) -> List[dict[str, float]]:
         raise RuntimeError("quantwave._ml compiled extension is not available.")
 
 __all__ = [
@@ -78,8 +118,20 @@ __all__ = [
     "RollingRobustMad",
     "ExpandingScaler",
     "RevIn",
+    "WindowedTensorBuilder",
+    "StreamingWindowBuffer",
+    "FuzzyEncoder",
+    "DriftMonitor",
     "extract_symbolic_formula",
     "extract_feature_importance",
+    "cyclical_encode",
+    "cyclical_session_encoding",
+    "phase_encoding",
+    "sinusoidal_position_encoding",
+    "normalize_regime_probs",
+    "route_regime_experts",
+    "build_multi_asset_tensor",
+    "build_volume_bars",
 ]
 
 # ---------------------------------------------------------------------------

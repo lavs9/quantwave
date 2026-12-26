@@ -220,3 +220,95 @@ def _triple_barrier_single(
             pl.Series("touch_kind", touch_kind, dtype=pl.Utf8),
         ]
     )
+
+
+def atr_normalized_returns(
+    df: "pl.DataFrame",
+    horizons: Sequence[int] = (1, 5, 10),
+    price: str = "close",
+    atr_col: str = "atr",
+    by: Optional[str] = None,
+) -> "pl.DataFrame":
+    """Add volatility-scaled forward-return targets ``fwd_atr_ret_{h}``.
+
+    Computes ``(price[t+h] - price[t]) / atr[t]`` per symbol so regression
+    targets remain scale-invariant across price levels and volatility regimes.
+    """
+    pl = _pl()
+    if by is None:
+        return _atr_normalized_returns_single(df, horizons, price, atr_col)
+
+    parts = df.partition_by(by, maintain_order=True)
+    return pl.concat(
+        [_atr_normalized_returns_single(part, horizons, price, atr_col) for part in parts]
+    )
+
+
+def _atr_normalized_returns_single(
+    df: "pl.DataFrame",
+    horizons: Sequence[int],
+    price: str,
+    atr_col: str,
+) -> "pl.DataFrame":
+    pl = _pl()
+    prices = df[price].cast(pl.Float64).to_list()
+    atrs = df[atr_col].cast(pl.Float64).to_list()
+    n = len(prices)
+
+    cols = {}
+    for h in horizons:
+        vals: List[Optional[float]] = [None] * n
+        for t in range(n - h):
+            a = atrs[t]
+            p0 = prices[t]
+            p1 = prices[t + h]
+            if a is not None and p0 is not None and p1 is not None and a > 0.0:
+                vals[t] = (p1 - p0) / a
+        cols[f"fwd_atr_ret_{h}"] = vals
+
+    return df.with_columns(
+        [pl.Series(name, values, dtype=pl.Float64) for name, values in cols.items()]
+    )
+
+
+def meta_labels(
+    df: "pl.DataFrame",
+    side_col: str,
+    barrier_label_col: str = "label",
+    out_col: str = "meta_label",
+) -> "pl.DataFrame":
+    """Add López de Prado binary meta-labels conditioned on a primary signal ``side_col``.
+
+    Outputs ``1`` when ``side * barrier_label > 0`` (primary direction succeeded),
+    ``0`` when ``side != 0`` and the trade timed out or hit the adverse barrier,
+    and ``null`` when either input is null or ``side == 0``.
+    """
+    pl = _pl()
+    sides = df[side_col].to_list()
+    labels = df[barrier_label_col].to_list()
+    out: List[Optional[int]] = []
+    for s, lbl in zip(sides, labels):
+        if s is None or lbl is None or s == 0:
+            out.append(None)
+        else:
+            out.append(1 if (s * lbl) > 0 else 0)
+    return df.with_columns(pl.Series(out_col, out, dtype=pl.Int64))
+
+
+def sample_weights(labels: Sequence[Optional[int]]) -> List[float]:
+    """Compute inverse-frequency balanced sample weights normalized to mean ``1.0`` over valid labels.
+
+    Null/``None`` entries receive weight ``0.0`` so downstream loss masking ignores them cleanly.
+    """
+    counts: dict[int, int] = {}
+    for lbl in labels:
+        if lbl is not None:
+            counts[int(lbl)] = counts.get(int(lbl), 0) + 1
+    total_valid = sum(counts.values())
+    if total_valid == 0:
+        return [0.0] * len(labels)
+    num_classes = len(counts)
+    per_class = {
+        cls: total_valid / (num_classes * cnt) for cls, cnt in counts.items()
+    }
+    return [per_class[int(lbl)] if lbl is not None else 0.0 for lbl in labels]

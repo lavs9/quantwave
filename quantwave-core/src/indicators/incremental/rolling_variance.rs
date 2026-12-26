@@ -178,6 +178,45 @@ impl RollingVariance {
         self.origin + self.sum_d / n as f64
     }
 
+    /// Exact two-pass sum of squared deviations around the window mean, used
+    /// when shifted-origin accumulators cancel under abrupt scale jumps.
+    fn exact_sse(&self) -> f64 {
+        let n = self.buf.len();
+        if n == 0 {
+            return 0.0;
+        }
+        if let Some(&first) = self.buf.iter().next()
+            && first.is_finite()
+            && self.buf.iter().all(|&v| v == first)
+        {
+            return 0.0;
+        }
+        let n_f = n as f64;
+        let mut total = 0.0;
+        for &v in self.buf.iter() {
+            total += v;
+        }
+        let mean = total / n_f;
+        let mut sse = 0.0;
+        for &v in self.buf.iter() {
+            let d = v - mean;
+            sse += d * d;
+        }
+        sse
+    }
+
+    #[inline]
+    fn centered_sse(&self, n_f: f64) -> f64 {
+        const CANCELLATION_GUARD: f64 = 1e-4;
+        let corr = (self.sum_d * self.sum_d) / n_f;
+        let sse_fast = self.sum_d2 - corr;
+        if sse_fast <= (self.sum_d2 + corr) * CANCELLATION_GUARD {
+            self.exact_sse()
+        } else {
+            sse_fast
+        }
+    }
+
     /// Population variance over the current window, clamped at zero.
     #[inline]
     pub fn variance(&self) -> f64 {
@@ -186,8 +225,7 @@ impl RollingVariance {
             return f64::NAN;
         }
         let n_f = n as f64;
-        // Σ(x-µ)² = Σd² - (Σd)²/n, with d = x - origin and origin ≈ µ.
-        ((self.sum_d2 - self.sum_d * self.sum_d / n_f) / n_f).max(0.0)
+        (self.centered_sse(n_f) / n_f).max(0.0)
     }
 
     /// Population standard deviation over the current window.
@@ -204,7 +242,7 @@ impl RollingVariance {
             return f64::NAN;
         }
         let n_f = n as f64;
-        ((self.sum_d2 - self.sum_d * self.sum_d / n_f) / (n_f - 1.0)).max(0.0)
+        (self.centered_sse(n_f) / (n_f - 1.0)).max(0.0)
     }
 
     /// Sample standard deviation (`n - 1` denominator) over the current window.
