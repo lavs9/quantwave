@@ -109,6 +109,24 @@ for the bulk, registry-driven equivalent.
 
 ---
 
+## Neural Networks & PyTorch (`quantwave-nn`)
+
+To keep `quantwave` lean and free of PyTorch/CUDA/MPS dependencies, framework-specific
+neural-network layers and training loops live in the companion package
+**[`quantwave-nn`](https://github.com/lavs9/quantwave-nn)**
+([PyPI](https://pypi.org/project/quantwave-nn/)):
+
+```bash
+pip install "quantwave-nn[torch]"
+```
+
+It wraps `quantwave.ml` (`Differentiable*`, `FuzzyEncoder`, `KanNetwork`,
+`WindowedTensorBuilder`, `RevIn`, `DriftMonitor`) with PyTorch `autograd` layers,
+strictly causal `Conv1dNet` / `CausalMHAttentionNet` / `TinStemNet` backbones,
+leakage-free `DataLoader` builders, and `PSR`/`DSR`/`PBO` benchmarks.
+
+---
+
 ## Sources
 
 - Ehlers DSP papers in `references/Ehlers Papers/implemented/`

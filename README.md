@@ -48,6 +48,7 @@ QuantWave is no longer early-stage. It ships with production-ready depth across 
 - **Complete Options India Stack** — Black-Scholes Greeks, IV solvers, chain analytics (Max Pain, PCR, GEX, OI Zones), and NSE utilities, all exposed as native Polars expressions
 - **Streaming & Batch Parity** — The same mathematical logic powers both high-speed Polars pipelines and low-latency streaming via the universal `Next<T>` trait — *including the backtester*, so a strategy backtests and trades from one codebase
 - **Gold-Standard Validation** — Every indicator is tested against reference implementations for correctness
+- **Causal ML & Neural-Network Building Blocks** — Leakage-free normalizers (`RollingZScore`, `RollingRobustMad`, `ExpandingScaler`, `RevIn` with train/eval freeze), causal windowing, `FuzzyEncoder`, `DriftMonitor`, `triple_barrier`, and `KAN`/`TIN` primitives in `quantwave.ml`. For PyTorch models, autograd wrappers, and `PSR`/`DSR`/`PBO` NN benchmarks, see companion repo **[`quantwave-nn`](https://github.com/lavs9/quantwave-nn)** ([PyPI](https://pypi.org/project/quantwave-nn/)).
 
 ## Core Strengths
 
@@ -117,6 +118,7 @@ The same engine runs order-driven fills (`.bt.order_backtest`), risk overlays (`
 **Explore further**
 - [Browse All Indicators](https://lavs9.github.io/quantwave/guides/indicators/)
 - [See Real Benchmarks](https://lavs9.github.io/quantwave/benchmarks/)
+- [Neural Networks (`quantwave-nn`)](https://github.com/lavs9/quantwave-nn) — PyTorch TIN/KAN/Fuzzy layers, causal backbones, and `PSR`/`DSR`/`PBO` benchmarks ([PyPI](https://pypi.org/project/quantwave-nn/))
 - [Agent Skill](https://lavs9.github.io/quantwave/guides/agent-skill/) — teach your coding agent QuantWave's conventions (and its silent footguns)
 - [llms.txt](https://lavs9.github.io/quantwave/llms.txt) (AI crawler index)
 - [Latest Release Notes](https://github.com/lavs9/quantwave/releases/latest)
