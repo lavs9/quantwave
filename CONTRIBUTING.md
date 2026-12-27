@@ -19,7 +19,7 @@ the details.
 - Bugs and numeric-parity mismatches → [open an issue](https://github.com/lavs9/quantwave/issues/new/choose).
 - Feature requests → [open an issue](https://github.com/lavs9/quantwave/issues/new/choose).
 - Silent footguns that are *not* bugs (documented, intentional behavior) → check
-  [`.claude/skills/quantwave/PITFALLS.md`](.claude/skills/quantwave/PITFALLS.md) before filing.
+  [`skills/quantwave/PITFALLS.md`](skills/quantwave/PITFALLS.md) before filing.
 
 ## Dev setup
 
@@ -86,7 +86,7 @@ This is the highest-scrutiny change type in the repo because a wrong indicator i
 
 If the indicator has a footgun worth warning users about (units, ddof, sign
 convention, a surface where the same slug means different math) — add it to
-[`.claude/skills/quantwave/PITFALLS.md`](.claude/skills/quantwave/PITFALLS.md), not
+[`skills/quantwave/PITFALLS.md`](skills/quantwave/PITFALLS.md), not
 just the docs page. That file is what the project's agent skill and PR reviewers both
 read first.
 

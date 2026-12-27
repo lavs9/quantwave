@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""Static-lint a Python file for known QuantWave anti-patterns.
+"""Static-lint a Python file for live QuantWave 0.14.0 silent anti-patterns.
 
-Every check here corresponds to a numbered section in PITFALLS.md and to a
-failure mode that QuantWave does *not* raise on. Findings are heuristic: this
-reads source text, not runtime values, so it reports suspicion, not proof.
-
-Usage:
-    python check_usage.py strategy.py [more.py ...]
-
-Exit codes:
-    0  no findings
-    1  one or more findings
-    2  bad invocation / unreadable input
+Every finding maps to a numbered entry in PITFALLS.md. Exit codes:
+  0  no findings
+  1  one or more findings
+  2  bad invocation / unreadable input
 """
 
 from __future__ import annotations
@@ -57,27 +50,6 @@ def _attr_chain(node: ast.AST) -> str:
     return ".".join(reversed(parts))
 
 
-def _receiver_column(func: ast.AST) -> str | None:
-    """Column name in the receiver of a `.ta.<method>` call.
-
-    For `pl.col("close").ta.ta_atr(...)` this walks back to the `pl.col("close")`
-    call and returns `"close"`. Returns None when the receiver is not a literal
-    `pl.col("...")` — a variable, an expression, anything we cannot read
-    statically — so callers can stay silent rather than guess.
-    """
-    node = func
-    while isinstance(node, ast.Attribute):
-        node = node.value
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "col"
-        and node.args
-    ):
-        return _const(node.args[0]) if isinstance(node.args[0], ast.Constant) else None
-    return None
-
-
 def _kwargs(call: ast.Call) -> dict[str, ast.AST]:
     return {kw.arg: kw.value for kw in call.keywords if kw.arg}
 
@@ -92,10 +64,7 @@ class Checker(ast.NodeVisitor):
         self.source = source
         self.uses_ta = False
         self.has_sort = False
-        self.metric_lines: list[int] = []
         self.num_trades_checked = False
-
-    # -- pass 1 collects file-wide facts, visit() below is pass 2 ---------
 
     def scan_context(self, tree: ast.AST) -> None:
         for node in ast.walk(tree):
@@ -123,43 +92,28 @@ class Checker(ast.NodeVisitor):
         if method in BACKTEST_METHODS and ".bt." in f".{chain}":
             self._check_backtest(node, method, kw)
 
-        if method in {"roc"} and ".ta." in f".{chain}":
+        if method == "roc" and ".ta." in f".{chain}":
             self.add(
                 node,
                 "PITFALLS §3",
                 "`roc` returns percent (x100), not a fraction.",
-                "Use `rocp` for (p / p_n) - 1, or divide by 100. A 100x error here is silent.",
+                "Use `rocp` for fractional returns (p / p_n) - 1.",
             )
-
-        if method.startswith("ta_") and ".ta." in f".{chain}" and len(node.args) >= 2:
-            base = _receiver_column(node.func)
-            # These now take close in the receiver, matching their non-prefixed
-            # siblings. `high` in the receiver is the OLD, pre-fix order — on a
-            # current release that silently permutes the inputs.
-            if base == "high":
-                self.add(
-                    node,
-                    "PITFALLS §5",
-                    f"`{method}` takes close in the receiver; 'high' is the old pre-fix order.",
-                    f'Write pl.col("close").ta.{method}("high", "low", ...) — same shape as its '
-                    "non-prefixed sibling. The old order permutes the inputs and returns a wrong "
-                    "number with no error.",
-                )
 
         if method == "stddev" and ".ta." in f".{chain}":
             self.add(
                 node,
                 "PITFALLS §4",
-                "`stddev` is population std (ddof=0); pandas `.std()` defaults to ddof=1.",
-                "Rescale by sqrt(N/(N-1)) if you are porting a pandas formula.",
+                "`stddev` is population std (ddof=0); pandas `.std()` uses ddof=1.",
+                "Rescale by sqrt(N / (N - 1)) when porting a pandas formula.",
             )
 
         if method in {"drop_nulls", "dropna"} and self.uses_ta:
             self.add(
                 node,
-                "PITFALLS §9",
-                "`drop_nulls()` does not remove indicator warmup — warmup is NaN, not null.",
-                "Use `drop_nans()`, or slice by `qw.warmup_bars(...)` (deterministic, keeps alignment).",
+                "PITFALLS §8",
+                "`drop_nulls()` leaves indicator warmup intact — warmup is NaN, not null.",
+                "Use `df.pipe(qw.trim_warmup, '<slug>')` or `drop_nans()`.",
             )
 
         for name, value in kw.items():
@@ -168,36 +122,31 @@ class Checker(ast.NodeVisitor):
                 if isinstance(literal, (int, float)) and literal >= 1.0:
                     self.add(
                         node,
-                        "PITFALLS §10",
-                        f"`{name}={literal}` is a fraction, so this is {literal * 100:.0f}%.",
+                        "PITFALLS §9",
+                        f"`{name}={literal}` is a fraction ({literal * 100:.0f}%).",
                         f"Pass {literal / 100:g} for {literal:g}%.",
                     )
 
         self.generic_visit(node)
 
     def _check_backtest(self, node: ast.Call, method: str, kw: dict) -> None:
-        if "size_multiplier_col" not in kw:
-            self.add(
-                node,
-                "PITFALLS §1",
-                "No `size_multiplier_col`: signal=1 opens **1 unit**, not 1 unit of capital.",
-                "Add a Float64 sizing column, e.g. (initial_cash * 0.95 / close).",
-            )
+        if method != "portfolio_backtest" and "size_multiplier_col" not in kw:
+            mode = _const(kw.get("portfolio_mode"))
+            if mode != "shared_capital":
+                self.add(
+                    node,
+                    "PITFALLS §1",
+                    "No `size_multiplier_col`: signal=1 holds 1 unit, not equity.",
+                    "Add a sizing column (e.g. initial_cash * 0.95 / close) or use shared_capital weight sizing.",
+                )
 
         delay = _const(kw.get("execution_delay"))
-        if "execution_delay" not in kw:
+        if delay == "same_bar":
             self.add(
                 node,
-                "PITFALLS §6",
-                "`execution_delay` defaults to \"same_bar\" — fills on the signal bar's own close.",
-                'Pass execution_delay="next_bar" for any strategy claiming execution realism.',
-            )
-        elif delay == "same_bar":
-            self.add(
-                node,
-                "PITFALLS §6",
-                '"same_bar" fills at the signal bar\'s close — optimistic if the signal uses that close.',
-                'Use "next_bar" unless the signal is built purely from bar t-1 data.',
+                "PITFALLS §5",
+                '`execution_delay="same_bar"` fills on the signal bar close.',
+                'Keep the default "next_bar" unless the signal uses only bar t-1 data.',
             )
 
         if kw.get("touched_exit") is None and any(
@@ -205,17 +154,17 @@ class Checker(ast.NodeVisitor):
         ):
             self.add(
                 node,
-                "PITFALLS §10",
-                "Stops without `touched_exit=True` are evaluated on closes only.",
-                "Pass touched_exit=True with high_col/low_col, or expect understated drawdowns.",
+                "PITFALLS §9",
+                "Stops without `touched_exit=True` evaluate on closes only.",
+                "Pass touched_exit=True with high_col and low_col for intrabar stops.",
             )
 
         if method == "portfolio_backtest" and not self.has_sort:
             self.add(
                 node,
-                "PITFALLS §8",
-                "`portfolio_backtest` requires the frame sorted by [\"timestamp\", \"symbol\"].",
-                'Call .sort(["timestamp", "symbol"]) first — that column order, not ["symbol", "timestamp"].',
+                "PITFALLS §7",
+                '`portfolio_backtest` requires sorting by ["timestamp", "symbol"].',
+                'Call .sort(["timestamp", "symbol"]) before portfolio_backtest.',
             )
 
     def visit_Subscript(self, node: ast.Subscript) -> None:  # noqa: N802
@@ -225,7 +174,7 @@ class Checker(ast.NodeVisitor):
                 node,
                 "PITFALLS §2",
                 f"`{key}` read without checking `num_trades`.",
-                "These come back NaN when their denominator is empty (single trade, no losses, no drawdown). Report num_trades alongside; below ~30 trades the ratio is noise.",
+                "Undefined ratios return NaN; report `num_trades` alongside every ratio.",
             )
         self.generic_visit(node)
 
@@ -250,11 +199,9 @@ def check_source(source: str, path: str) -> list[Finding]:
         findings.append(
             Finding(
                 line,
-                "PITFALLS §7",
-                "`hmm_bull_bear` needs a returns series, not raw price — on price-scale "
-                "input it now raises rather than silently decoding a constant Bull(1).",
-                "Feed returns (pct_change/rocp), not price. States are {1,2} with 2 = bear "
-                "(0 = no regime decided yet).",
+                "PITFALLS §6",
+                "`hmm_bull_bear` requires fractional returns and emits states {1, 2}.",
+                "Pass rocp/pct_change returns (0 = undecided, 1 = Bull, 2 = Bear).",
             )
         )
 
@@ -286,10 +233,7 @@ def main(argv: list[str]) -> int:
         print("No known QuantWave anti-patterns found.")
         return 0
 
-    print(
-        f"\n{total} finding(s). See PITFALLS.md — most of these are silent at runtime "
-        "(a plausible wrong number, not an exception); check each entry."
-    )
+    print(f"\n{total} finding(s). See PITFALLS.md for exact contracts.")
     return 1
 
 
