@@ -97,6 +97,8 @@ struct SymbolBar {
     low: Option<f64>,
     raw_signal: f64,
     meta: Option<HashMap<String, f64>>,
+    no_buy: bool,
+    no_sell: bool,
 }
 
 pub(crate) struct TimestampGroup {
@@ -111,6 +113,7 @@ struct SymbolBook {
     entry_ts: Option<DateTime<Utc>>,
     entry_metadata: Option<HashMap<String, f64>>,
     stop_state: stops::StopPositionState,
+    pending_stop_exit: bool,
     trade_id: u32,
 }
 
@@ -372,6 +375,7 @@ fn mark_to_market_equity(
 }
 
 /// Core shared-capital simulator (batch + streaming).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn simulate_shared_capital(
     groups: &[TimestampGroup],
     exec: &ExecutionModel,
@@ -381,10 +385,12 @@ pub(crate) fn simulate_shared_capital(
     allocator: PortfolioAllocator,
     signal_type: SignalType,
     rebalance_policy: Option<RebalancePolicy>,
+    blocked_entry_policy: crate::BlockedEntryPolicy,
 ) -> (
     Vec<Trade>,
     HashMap<String, Vec<EquityPoint>>,
     Vec<EquityPoint>,
+    Vec<crate::BlockedOrder>,
 ) {
     let initial_cash = match exec {
         ExecutionModel::Simple(cm) => cm.initial_cash,
@@ -394,6 +400,7 @@ pub(crate) fn simulate_shared_capital(
     let mut books: HashMap<String, SymbolBook> = HashMap::new();
     let mut trade_id: u32 = 0;
     let mut trades: Vec<Trade> = Vec::new();
+    let mut blocked_orders: Vec<crate::BlockedOrder> = Vec::new();
     let mut per_symbol_equity: HashMap<String, Vec<EquityPoint>> = HashMap::new();
     let mut portfolio_curve: Vec<EquityPoint> = Vec::with_capacity(groups.len());
     // Rebalance-policy state: tracked across bars so the
@@ -401,6 +408,7 @@ pub(crate) fn simulate_shared_capital(
     // current bar, applied identically in the batch and streaming paths
     // (both funnel through this one function).
     let mut last_rebalance_signal: Option<HashMap<String, f64>> = None;
+    let mut cancelled_entries: HashMap<String, bool> = HashMap::new();
 
     let mut record_exit = |cash: &mut f64,
                            sym: &str,
@@ -474,6 +482,7 @@ pub(crate) fn simulate_shared_capital(
             entry_ts: Some(fill_ts),
             entry_metadata: meta,
             stop_state,
+            pending_stop_exit: false,
             trade_id: tid,
         }
     };
@@ -481,11 +490,15 @@ pub(crate) fn simulate_shared_capital(
     for (bar_index, group) in groups.iter().enumerate() {
         let ts = group.ts;
         let mut prices: HashMap<String, f64> = HashMap::new();
+        let mut locks: HashMap<String, (bool, bool)> = HashMap::new();
+        let mut blocked_exit_syms: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
         for bar in &group.bars {
             prices.insert(bar.symbol.clone(), bar.close);
+            locks.insert(bar.symbol.clone(), (bar.no_buy, bar.no_sell));
         }
 
-        // Stop checks per symbol
+        // Stop checks per symbol (fill-bar lock aware)
         for bar in &group.bars {
             let sym = &bar.symbol;
             let close = bar.close;
@@ -495,33 +508,57 @@ pub(crate) fn simulate_shared_capital(
             let Some(book) = books.get_mut(sym) else {
                 continue;
             };
-            if book.exposure == 0.0 || !stops.has_stops() {
+            if book.exposure == 0.0 || (!book.pending_stop_exit && !stops.has_stops()) {
                 continue;
             }
             let is_long = book.exposure > 0.0;
-            let pos_side = stops::PositionSide::from(is_long);
-            let ohlc = stops::OhlcBar {
-                close,
-                high: bar.high,
-                low: bar.low,
-            };
-            if let Some(stop_exit) = stops::evaluate_stops(
-                stops,
-                ohlc,
-                pos_side,
-                book.entry_price,
-                &mut book.stop_state,
-            ) {
-                let snapshot = book.clone();
-                record_exit(&mut cash, sym, &snapshot, ts, stop_exit.exit_price);
-                *book = SymbolBook {
-                    exposure: 0.0,
-                    entry_price: 0.0,
-                    entry_ts: None,
-                    entry_metadata: None,
-                    stop_state: stops::StopPositionState::default(),
-                    trade_id: snapshot.trade_id,
+            let exit_blocked = if is_long { bar.no_sell } else { bar.no_buy };
+            let exit_px = if book.pending_stop_exit {
+                Some(close)
+            } else {
+                let pos_side = stops::PositionSide::from(is_long);
+                let ohlc = stops::OhlcBar {
+                    close,
+                    high: bar.high,
+                    low: bar.low,
                 };
+                stops::evaluate_stops(
+                    stops,
+                    ohlc,
+                    pos_side,
+                    book.entry_price,
+                    &mut book.stop_state,
+                )
+                .map(|se| se.exit_price)
+            };
+            if let Some(raw_exit_px) = exit_px {
+                if exit_blocked {
+                    book.pending_stop_exit = true;
+                    blocked_exit_syms.insert(sym.clone());
+                    blocked_orders.push(crate::BlockedOrder {
+                        ts,
+                        symbol: Some(sym.clone()),
+                        side: if is_long { "sell" } else { "buy" }.to_string(),
+                        reason: if is_long {
+                            "no_sell_stop"
+                        } else {
+                            "no_buy_stop"
+                        }
+                        .to_string(),
+                    });
+                } else {
+                    let snapshot = book.clone();
+                    record_exit(&mut cash, sym, &snapshot, ts, raw_exit_px);
+                    *book = SymbolBook {
+                        exposure: 0.0,
+                        entry_price: 0.0,
+                        entry_ts: None,
+                        entry_metadata: None,
+                        stop_state: stops::StopPositionState::default(),
+                        pending_stop_exit: false,
+                        trade_id: snapshot.trade_id,
+                    };
+                }
             }
         }
 
@@ -584,37 +621,63 @@ pub(crate) fn simulate_shared_capital(
             // the same order and produce byte-identical results.
             entry_peers.sort_by(|a, b| a.0.cmp(&b.0));
 
-            // Execute signals per symbol (deterministic symbol order)
+            // Execute signals per symbol in two phases (deterministic symbol order):
+            // 1) Exits and flip exits first, so any blocked exit locks its capital
+            //    regardless of symbol sort order.
+            // 2) Entries (capping spend to free capital when any exit is blocked).
             let mut syms: Vec<&String> = desired_map.keys().collect();
             syms.sort();
-            for sym in syms {
-                let close = prices[sym];
+            for sym in &syms {
+                let close = prices[*sym];
                 if !close.is_finite() {
                     continue;
                 }
-                let desired_raw = desired_map[sym];
-                let meta = meta_map[sym].clone();
+                let desired_raw = desired_map[*sym];
+                let (buy_blocked, sell_blocked) =
+                    locks.get(*sym).copied().unwrap_or((false, false));
+                if desired_raw == 0.0 {
+                    cancelled_entries.insert((*sym).clone(), false);
+                }
 
-                let book = books.entry(sym.clone()).or_insert(SymbolBook {
+                let book = books.entry((*sym).clone()).or_insert(SymbolBook {
                     exposure: 0.0,
                     entry_price: 0.0,
                     entry_ts: None,
                     entry_metadata: None,
                     stop_state: stops::StopPositionState::default(),
+                    pending_stop_exit: false,
                     trade_id: 0,
                 });
 
                 if desired_raw == 0.0 && book.exposure != 0.0 {
-                    let snapshot = book.clone();
-                    record_exit(&mut cash, sym, &snapshot, ts, close);
-                    *book = SymbolBook {
-                        exposure: 0.0,
-                        entry_price: 0.0,
-                        entry_ts: None,
-                        entry_metadata: None,
-                        stop_state: stops::StopPositionState::default(),
-                        trade_id: snapshot.trade_id,
-                    };
+                    let is_long = book.exposure > 0.0;
+                    let exit_blocked = if is_long { sell_blocked } else { buy_blocked };
+                    if exit_blocked {
+                        blocked_exit_syms.insert((*sym).clone());
+                        blocked_orders.push(crate::BlockedOrder {
+                            ts,
+                            symbol: Some((*sym).clone()),
+                            side: if is_long { "sell" } else { "buy" }.to_string(),
+                            reason: if is_long {
+                                "no_sell_exit"
+                            } else {
+                                "no_buy_cover"
+                            }
+                            .to_string(),
+                        });
+                    } else {
+                        let snapshot = book.clone();
+                        record_exit(&mut cash, sym, &snapshot, ts, close);
+                        *book = SymbolBook {
+                            exposure: 0.0,
+                            entry_price: 0.0,
+                            entry_ts: None,
+                            entry_metadata: None,
+                            stop_state: stops::StopPositionState::default(),
+                            pending_stop_exit: false,
+                            trade_id: snapshot.trade_id,
+                        };
+                    }
                     continue;
                 }
 
@@ -628,34 +691,120 @@ pub(crate) fn simulate_shared_capital(
                 let flip = (want_long && in_short) || (!want_long && in_long);
 
                 if flip {
-                    let snapshot = book.clone();
-                    record_exit(&mut cash, sym, &snapshot, ts, close);
-                    *book = SymbolBook {
-                        exposure: 0.0,
-                        entry_price: 0.0,
-                        entry_ts: None,
-                        entry_metadata: None,
-                        stop_state: stops::StopPositionState::default(),
-                        trade_id: snapshot.trade_id,
-                    };
+                    let exit_blocked = if in_long { sell_blocked } else { buy_blocked };
+                    if exit_blocked {
+                        blocked_exit_syms.insert((*sym).clone());
+                        blocked_orders.push(crate::BlockedOrder {
+                            ts,
+                            symbol: Some((*sym).clone()),
+                            side: if in_long { "sell" } else { "buy" }.to_string(),
+                            reason: if in_long {
+                                "no_sell_exit"
+                            } else {
+                                "no_buy_cover"
+                            }
+                            .to_string(),
+                        });
+                    } else {
+                        let snapshot = book.clone();
+                        record_exit(&mut cash, sym, &snapshot, ts, close);
+                        *book = SymbolBook {
+                            exposure: 0.0,
+                            entry_price: 0.0,
+                            entry_ts: None,
+                            entry_metadata: None,
+                            stop_state: stops::StopPositionState::default(),
+                            pending_stop_exit: false,
+                            trade_id: snapshot.trade_id,
+                        };
+                    }
                 }
+            }
 
-                if book.exposure == 0.0 {
-                    let peers: Vec<(f64, f64)> =
-                        entry_peers.iter().map(|(_, w, p)| (*w, *p)).collect();
-                    let my_weight = desired_raw.abs();
-                    let allocated = allocate_entry_units(
-                        allocator,
-                        signal_type,
-                        desired_raw,
-                        close,
-                        eq,
-                        &peers,
-                        my_weight,
-                    );
-                    if allocated != 0.0 {
-                        trade_id += 1;
-                        *book = open_position(&mut cash, trade_id, allocated, ts, close, meta);
+            // Cap new-entry capital when any exit was blocked this bar so
+            // blocked positions keep their capital tied up.
+            let mut remaining_free_capital = if blocked_exit_syms.is_empty() {
+                None
+            } else {
+                let locked_notional: f64 = blocked_exit_syms
+                    .iter()
+                    .filter_map(|s| {
+                        let b = books.get(s)?;
+                        let p = prices.get(s)?;
+                        Some(b.exposure.abs() * p)
+                    })
+                    .sum();
+                Some((eq - locked_notional).max(0.0))
+            };
+
+            for sym in syms {
+                let close = prices[sym];
+                if !close.is_finite() {
+                    continue;
+                }
+                let desired_raw = desired_map[sym];
+                if desired_raw == 0.0 {
+                    continue;
+                }
+                let meta = meta_map[sym].clone();
+                let (buy_blocked, sell_blocked) = locks.get(sym).copied().unwrap_or((false, false));
+                let want_long = desired_raw > 0.0;
+                let book = books.entry(sym.clone()).or_insert(SymbolBook {
+                    exposure: 0.0,
+                    entry_price: 0.0,
+                    entry_ts: None,
+                    entry_metadata: None,
+                    stop_state: stops::StopPositionState::default(),
+                    pending_stop_exit: false,
+                    trade_id: 0,
+                });
+
+                let cancelled = cancelled_entries.get(sym).copied().unwrap_or(false);
+                if book.exposure == 0.0 && !cancelled {
+                    let entry_blocked = if want_long { buy_blocked } else { sell_blocked };
+                    if entry_blocked {
+                        blocked_orders.push(crate::BlockedOrder {
+                            ts,
+                            symbol: Some(sym.clone()),
+                            side: if want_long { "buy" } else { "sell" }.to_string(),
+                            reason: if want_long {
+                                "no_buy_entry"
+                            } else {
+                                "no_sell_short_entry"
+                            }
+                            .to_string(),
+                        });
+                        if blocked_entry_policy == crate::BlockedEntryPolicy::Cancel {
+                            cancelled_entries.insert(sym.clone(), true);
+                        }
+                    } else {
+                        let peers: Vec<(f64, f64)> =
+                            entry_peers.iter().map(|(_, w, p)| (*w, *p)).collect();
+                        let my_weight = desired_raw.abs();
+                        let mut allocated = allocate_entry_units(
+                            allocator,
+                            signal_type,
+                            desired_raw,
+                            close,
+                            eq,
+                            &peers,
+                            my_weight,
+                        );
+                        if let Some(rem) = remaining_free_capital.as_mut() {
+                            let max_units = if close > 0.0 { *rem / close } else { 0.0 };
+                            if allocated.abs() > max_units {
+                                allocated = allocated.signum() * max_units;
+                            }
+                            if allocated.abs() * close < 1e-12 {
+                                allocated = 0.0;
+                            } else {
+                                *rem = (*rem - allocated.abs() * close).max(0.0);
+                            }
+                        }
+                        if allocated != 0.0 {
+                            trade_id += 1;
+                            *book = open_position(&mut cash, trade_id, allocated, ts, close, meta);
+                        }
                     }
                 }
             }
@@ -753,7 +902,7 @@ pub(crate) fn simulate_shared_capital(
             .then_with(|| a.trade_id.cmp(&b.trade_id))
     });
 
-    (trades, per_symbol_equity, portfolio_curve)
+    (trades, per_symbol_equity, portfolio_curve, blocked_orders)
 }
 
 impl SymbolBook {
@@ -763,6 +912,7 @@ impl SymbolBook {
 }
 
 /// Build timestamp groups from a sorted long-format DataFrame.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_timestamp_groups(
     signal_vals: &[f64],
     signal_metas: &[Option<HashMap<String, f64>>],
@@ -771,6 +921,8 @@ pub(crate) fn build_timestamp_groups(
     closes: &[f64],
     highs: Option<&[f64]>,
     lows: Option<&[f64]>,
+    no_buy: Option<&[bool]>,
+    no_sell: Option<&[bool]>,
 ) -> Vec<TimestampGroup> {
     let mut groups: Vec<TimestampGroup> = Vec::new();
     let mut i = 0usize;
@@ -785,6 +937,8 @@ pub(crate) fn build_timestamp_groups(
                 low: lows.and_then(|l| l.get(i).copied()),
                 raw_signal: signal_vals[i],
                 meta: signal_metas[i].clone(),
+                no_buy: no_buy.and_then(|b| b.get(i).copied()).unwrap_or(false),
+                no_sell: no_sell.and_then(|s| s.get(i).copied()).unwrap_or(false),
             });
             i += 1;
         }
@@ -833,8 +987,23 @@ fn apply_group_execution_delay(groups: &mut [TimestampGroup], delay: ExecutionDe
 
 pub fn run_shared_capital_streaming_simulation<G>(
     bars: &[PortfolioBar],
+    generator: G,
+    config: BacktestConfig,
+) -> Result<BacktestResult, BacktestError>
+where
+    G: for<'a> Next<&'a PortfolioBar, Output = StrategySignal>,
+{
+    run_shared_capital_streaming_simulation_with_locks(bars, generator, config, None, None)
+}
+
+/// Shared-capital streaming variant accepting optional fill-bar direction locks
+/// aligned 1:1 with `bars`.
+pub fn run_shared_capital_streaming_simulation_with_locks<G>(
+    bars: &[PortfolioBar],
     mut generator: G,
     config: BacktestConfig,
+    no_buy: Option<&[bool]>,
+    no_sell: Option<&[bool]>,
 ) -> Result<BacktestResult, BacktestError>
 where
     G: for<'a> Next<&'a PortfolioBar, Output = StrategySignal>,
@@ -847,9 +1016,21 @@ where
             "shared-capital streaming requires symbol_col".into(),
         ));
     }
+    if let Some(b) = no_buy
+        && b.len() != bars.len()
+    {
+        return Err(BacktestError::InvalidInput("no_buy length mismatch".into()));
+    }
+    if let Some(s) = no_sell
+        && s.len() != bars.len()
+    {
+        return Err(BacktestError::InvalidInput(
+            "no_sell length mismatch".into(),
+        ));
+    }
 
     let mut groups_map: BTreeMap<DateTime<Utc>, Vec<SymbolBar>> = BTreeMap::new();
-    for bar in bars {
+    for (idx, bar) in bars.iter().enumerate() {
         let sig = generator.next(bar);
         groups_map.entry(bar.ts).or_default().push(SymbolBar {
             symbol: bar.symbol.clone(),
@@ -858,6 +1039,8 @@ where
             low: bar.low,
             raw_signal: sig.exposure,
             meta: sig.metadata.clone(),
+            no_buy: no_buy.and_then(|b| b.get(idx).copied()).unwrap_or(false),
+            no_sell: no_sell.and_then(|s| s.get(idx).copied()).unwrap_or(false),
         });
     }
     let mut groups: Vec<TimestampGroup> = groups_map
@@ -884,7 +1067,7 @@ where
     let signal_type = config.signal_type;
     let rebalance_policy = config.rebalance_policy;
 
-    let (trades, per_symbol_equity, portfolio_eq) = simulate_shared_capital(
+    let (trades, per_symbol_equity, portfolio_eq, blocked_orders) = simulate_shared_capital(
         &groups,
         exec,
         sizer,
@@ -893,14 +1076,23 @@ where
         allocator,
         signal_type,
         rebalance_policy,
+        config.blocked_entry_policy,
     );
 
-    crate::BacktestEngine::assemble_shared_capital_result(
+    let mut result = crate::BacktestEngine::assemble_shared_capital_result(
         &config,
         trades,
         per_symbol_equity,
         portfolio_eq,
-    )
+        blocked_orders,
+    )?;
+    if no_buy.is_some() || no_sell.is_some() {
+        result.stats.insert(
+            "blocked_orders_count".to_string(),
+            result.blocked_orders.height() as f64,
+        );
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -921,6 +1113,7 @@ mod rebalance_policy_tests {
             entry_ts: None,
             entry_metadata: None,
             stop_state: stops::StopPositionState::default(),
+            pending_stop_exit: false,
             trade_id: 1,
         }
     }

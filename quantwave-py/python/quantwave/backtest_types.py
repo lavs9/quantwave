@@ -59,6 +59,7 @@ class BacktestStats:
     total_return: float
     num_symbols: int | None = None
     portfolio_mode: str | None = None
+    blocked_orders_count: int | None = None
     
     def as_dict(self) -> dict[str, float]:
         """Convert to dictionary for backwards compatibility."""

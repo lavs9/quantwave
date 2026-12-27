@@ -157,6 +157,7 @@ fn make_known_drawdown_result() -> BacktestResult {
     BacktestResult {
         trades,
         equity_curve,
+        blocked_orders: quantwave_backtest::empty_blocked_orders_df(),
         stats,
     }
 }
@@ -202,6 +203,7 @@ fn make_result_from_equity(equity: &[f64], ts_base: i64) -> BacktestResult {
     BacktestResult {
         trades,
         equity_curve,
+        blocked_orders: quantwave_backtest::empty_blocked_orders_df(),
         stats,
     }
 }

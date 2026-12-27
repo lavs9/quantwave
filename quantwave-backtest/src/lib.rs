@@ -86,6 +86,7 @@ mod portfolio;
 pub mod risk;
 mod stops;
 mod sweep;
+mod tca;
 mod tearsheet;
 mod tpe;
 mod validation;
@@ -96,7 +97,10 @@ pub use cross_sectional::{
     CrossSectionalConfig, assign_long_short_exposure, neutralize_factor,
     run_cross_sectional_backtest, winsorize_factor, zscore_factor,
 };
-pub use live_bridge::{LiveBridge, LiveBridgeError, LiveSignalEvent, RecordingLiveBridge};
+pub use live_bridge::{
+    BridgeMode, LiveBridge, LiveBridgeError, LiveSignalEvent, RecordingLiveBridge,
+    ShadowDivergence, ShadowLiveBridge, ShadowSummary,
+};
 pub use metrics::{
     BacktestReport, BenchmarkMetrics, MIN_TRADES_FOR_RELIABLE_RATIOS, MetricsDiagnostics,
     PerformanceMetrics,
@@ -106,14 +110,17 @@ pub use monte_carlo::{
     PropFirmConfig, PropFirmOutcome, PropFirmRuleSet, monte_carlo_return_paths,
     monte_carlo_trade_bootstrap, simulate_prop_firm_paths,
 };
-pub use order_exec::{OrderSim, run_order_simulation};
+pub use order_exec::{
+    OrderSim, QueueLatencyConfig, RealisticOrderSim, SimulatedFill, run_order_simulation,
+    run_realistic_order_simulation,
+};
 pub use orders::{
     Bracket, ExecBar, ExitLeg, Fill, FillKind, Order, OrderType, Side, fill_order, resolve_bracket,
 };
 use polars::prelude::*;
 pub use portfolio::{
     PortfolioAllocator, PortfolioBar, PortfolioMode, RebalancePolicy, SignalType,
-    run_shared_capital_streaming_simulation,
+    run_shared_capital_streaming_simulation, run_shared_capital_streaming_simulation_with_locks,
 };
 #[allow(unused_imports)]
 use quantwave_core::traits::Next; // Re-exported for streaming parity work
@@ -121,6 +128,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 pub use stops::{PositionSide, StopConfig, StopEvaluationMode};
 pub use sweep::{SweepVariant, run_param_sweep, single_param_variants};
+pub use tca::{
+    FillRecord, ImpactBreakdown, MarketImpactModel, MarkoutHorizonReport, MarkoutTcaReport,
+    compute_markout_tca,
+};
 pub use tearsheet::{TearsheetOptions, render_tearsheet_html};
 use thiserror::Error;
 pub use tpe::{TpeConfig, TpeResult, TpeTrial, optimize_tpe, tpe_select_from_pool};
@@ -382,6 +393,28 @@ impl InitialRiskPositionSizer {
     }
 }
 
+/// Policy applied when a signal-driven entry is blocked by `no_buy_col` or `no_sell_col`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum BlockedEntryPolicy {
+    /// Retry the entry on subsequent bars while the signal still requests it.
+    #[default]
+    Retry,
+    /// Cancel the entry until the signal returns to flat (`0`) and re-arms.
+    Cancel,
+}
+
+/// Record of an execution suppressed by a fill-bar direction lock (`no_buy` / `no_sell`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BlockedOrder {
+    pub ts: DateTime<Utc>,
+    pub symbol: Option<String>,
+    /// Execution side that was blocked: `"buy"` or `"sell"`.
+    pub side: String,
+    /// Reason tag: `"no_buy_entry"`, `"no_sell_short_entry"`, `"no_sell_exit"`,
+    /// `"no_buy_cover"`, `"no_sell_stop"`, or `"no_buy_stop"`.
+    pub reason: String,
+}
+
 /// Configuration for a backtest run.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BacktestConfig {
@@ -443,6 +476,16 @@ pub struct BacktestConfig {
     /// behavior byte-for-byte. Only meaningful under
     /// `PortfolioMode::SharedCapital`; ignored otherwise.
     pub rebalance_policy: Option<portfolio::RebalancePolicy>,
+    /// Optional boolean column read on the **fill bar** (not the signal bar).
+    /// When `true`, blocks buy executions on that bar (opening a long or covering
+    /// a short via signal or stop).
+    pub no_buy_col: Option<String>,
+    /// Optional boolean column read on the **fill bar** (not the signal bar).
+    /// When `true`, blocks sell executions on that bar (closing a long via signal
+    /// or stop, or opening a short).
+    pub no_sell_col: Option<String>,
+    /// Policy for blocked entries (`Retry` default or `Cancel` until signal resets to 0).
+    pub blocked_entry_policy: BlockedEntryPolicy,
 }
 
 impl Default for BacktestConfig {
@@ -466,6 +509,9 @@ impl Default for BacktestConfig {
             signal_type: portfolio::SignalType::default(),
             risk_model: None,
             rebalance_policy: None,
+            no_buy_col: None,
+            no_sell_col: None,
+            blocked_entry_policy: BlockedEntryPolicy::default(),
         }
     }
 }
@@ -519,8 +565,42 @@ pub struct BacktestResult {
     pub trades: DataFrame,
     /// Equity curve as Polars DataFrame (one row per bar).
     pub equity_curve: DataFrame,
+    /// Orders suppressed by fill-bar direction locks (`ts`, `symbol`, `side`, `reason`).
+    pub blocked_orders: DataFrame,
     /// Summary statistics (trade count, net pnl, initial/final equity, etc.).
     pub stats: HashMap<String, f64>,
+}
+
+/// Empty `blocked_orders` DataFrame matching the canonical output schema.
+pub fn empty_blocked_orders_df() -> DataFrame {
+    DataFrame::new(vec![
+        Column::new("ts".into(), Vec::<i64>::new()),
+        Column::new("symbol".into(), Vec::<Option<String>>::new()),
+        Column::new("side".into(), Vec::<String>::new()),
+        Column::new("reason".into(), Vec::<String>::new()),
+    ])
+    .unwrap_or_default()
+}
+
+pub(crate) fn blocked_orders_to_df(orders: &[BlockedOrder]) -> Result<DataFrame, PolarsError> {
+    if orders.is_empty() {
+        return DataFrame::new(vec![
+            Column::new("ts".into(), Vec::<i64>::new()),
+            Column::new("symbol".into(), Vec::<Option<String>>::new()),
+            Column::new("side".into(), Vec::<String>::new()),
+            Column::new("reason".into(), Vec::<String>::new()),
+        ]);
+    }
+    let ts: Vec<i64> = orders.iter().map(|o| o.ts.timestamp()).collect();
+    let symbols: Vec<Option<String>> = orders.iter().map(|o| o.symbol.clone()).collect();
+    let sides: Vec<String> = orders.iter().map(|o| o.side.clone()).collect();
+    let reasons: Vec<String> = orders.iter().map(|o| o.reason.clone()).collect();
+    DataFrame::new(vec![
+        Column::new("ts".into(), ts),
+        Column::new("symbol".into(), symbols),
+        Column::new("side".into(), sides),
+        Column::new("reason".into(), reasons),
+    ])
 }
 
 impl BacktestResult {
@@ -767,7 +847,7 @@ impl BacktestEngine {
         &self,
         df: DataFrame,
     ) -> Result<PerformanceMetrics, BacktestError> {
-        let (trades, equity_points) = self.simulate_dataframe(&df, None)?;
+        let (trades, equity_points, _blocked) = self.simulate_dataframe(&df, None)?;
         Ok(PerformanceMetrics::from_raw(
             &trades,
             &equity_points,
@@ -808,7 +888,8 @@ impl BacktestEngine {
                 .sort([&self.config.timestamp_col], SortMultipleOptions::default())
                 .collect()?;
 
-            let (mut trades, equity_points) = self.simulate_dataframe(&sub, Some(symbol))?;
+            let (mut trades, equity_points, _blocked) =
+                self.simulate_dataframe(&sub, Some(symbol))?;
             all_trades.append(&mut trades);
             per_symbol_equity.insert(symbol.clone(), equity_points);
         }
@@ -824,7 +905,7 @@ impl BacktestEngine {
     }
 
     fn run_single_symbol(&self, df: DataFrame) -> Result<BacktestResult, BacktestError> {
-        let (trades, equity_points) = self.simulate_dataframe(&df, None)?;
+        let (trades, equity_points, blocked_orders) = self.simulate_dataframe(&df, None)?;
 
         let initial_cash = self.per_symbol_initial_cash();
         let final_equity = equity_points
@@ -840,10 +921,17 @@ impl BacktestEngine {
         stats.insert("total_return".to_string(), total_return);
         stats.insert("num_trades".to_string(), num_trades);
         stats.insert("net_pnl".to_string(), final_equity - initial_cash);
+        if self.config.no_buy_col.is_some() || self.config.no_sell_col.is_some() {
+            stats.insert(
+                "blocked_orders_count".to_string(),
+                blocked_orders.len() as f64,
+            );
+        }
 
         Ok(BacktestResult {
             trades: self.trades_to_df(&trades, false)?,
             equity_curve: self.equity_to_df(&equity_points, false)?,
+            blocked_orders: blocked_orders_to_df(&blocked_orders)?,
             stats,
         })
     }
@@ -872,6 +960,7 @@ impl BacktestEngine {
 
         let per_symbol_initial = self.per_symbol_initial_cash();
         let mut all_trades: Vec<Trade> = Vec::new();
+        let mut all_blocked: Vec<BlockedOrder> = Vec::new();
         let mut per_symbol_equity: HashMap<String, Vec<EquityPoint>> = HashMap::new();
 
         for symbol in &unique_symbols {
@@ -882,10 +971,19 @@ impl BacktestEngine {
                 .sort([&self.config.timestamp_col], SortMultipleOptions::default())
                 .collect()?;
 
-            let (mut trades, equity_points) = self.simulate_dataframe(&sub, Some(symbol))?;
+            let (mut trades, equity_points, mut blocked) =
+                self.simulate_dataframe(&sub, Some(symbol))?;
             all_trades.append(&mut trades);
+            all_blocked.append(&mut blocked);
             per_symbol_equity.insert(symbol.clone(), equity_points);
         }
+
+        all_blocked.sort_by(|a, b| {
+            a.ts.cmp(&b.ts)
+                .then_with(|| a.symbol.cmp(&b.symbol))
+                .then_with(|| a.side.cmp(&b.side))
+                .then_with(|| a.reason.cmp(&b.reason))
+        });
 
         let portfolio_equity = aggregate_portfolio_equity(&per_symbol_equity);
         let mut combined_equity: Vec<EquityPoint> =
@@ -908,10 +1006,14 @@ impl BacktestEngine {
         stats.insert("num_trades".to_string(), num_trades);
         stats.insert("net_pnl".to_string(), portfolio_final - portfolio_initial);
         stats.insert("num_symbols".to_string(), n_symbols);
+        if self.config.no_buy_col.is_some() || self.config.no_sell_col.is_some() {
+            stats.insert("blocked_orders_count".to_string(), all_blocked.len() as f64);
+        }
 
         Ok(BacktestResult {
             trades: self.trades_to_df(&all_trades, true)?,
             equity_curve: self.equity_to_df(&combined_equity, true)?,
+            blocked_orders: blocked_orders_to_df(&all_blocked)?,
             stats,
         })
     }
@@ -975,6 +1077,9 @@ impl BacktestEngine {
             }
         }
 
+        let no_buy = self.load_optional_bool_col(&df, self.config.no_buy_col.as_deref())?;
+        let no_sell = self.load_optional_bool_col(&df, self.config.no_sell_col.as_deref())?;
+
         let groups = portfolio::build_timestamp_groups(
             &delayed_signals,
             &delayed_metas,
@@ -983,20 +1088,30 @@ impl BacktestEngine {
             &closes,
             highs.as_deref(),
             lows.as_deref(),
+            no_buy.as_deref(),
+            no_sell.as_deref(),
         );
 
-        let (trades, per_symbol_equity, portfolio_eq) = portfolio::simulate_shared_capital(
-            &groups,
-            &self.config.execution_model,
-            self.config.position_sizer.as_ref(),
-            self.config.execution_delay,
-            &self.config.stop_config,
-            self.config.portfolio_allocator,
-            self.config.signal_type,
-            self.config.rebalance_policy,
-        );
+        let (trades, per_symbol_equity, portfolio_eq, blocked_orders) =
+            portfolio::simulate_shared_capital(
+                &groups,
+                &self.config.execution_model,
+                self.config.position_sizer.as_ref(),
+                self.config.execution_delay,
+                &self.config.stop_config,
+                self.config.portfolio_allocator,
+                self.config.signal_type,
+                self.config.rebalance_policy,
+                self.config.blocked_entry_policy,
+            );
 
-        Self::assemble_shared_capital_result(&self.config, trades, per_symbol_equity, portfolio_eq)
+        Self::assemble_shared_capital_result(
+            &self.config,
+            trades,
+            per_symbol_equity,
+            portfolio_eq,
+            blocked_orders,
+        )
     }
 
     fn run_metrics_shared_capital(
@@ -1013,6 +1128,7 @@ impl BacktestEngine {
         trades: Vec<Trade>,
         per_symbol_equity: HashMap<String, Vec<EquityPoint>>,
         portfolio_equity: Vec<EquityPoint>,
+        blocked_orders: Vec<BlockedOrder>,
     ) -> Result<BacktestResult, BacktestError> {
         let engine = BacktestEngine::new(config.clone());
         let mut combined_equity: Vec<EquityPoint> =
@@ -1039,10 +1155,17 @@ impl BacktestEngine {
         stats.insert("net_pnl".to_string(), portfolio_final - initial_cash);
         stats.insert("num_symbols".to_string(), n_symbols);
         stats.insert("portfolio_mode".to_string(), 1.0); // 1.0 = shared_capital sentinel
+        if config.no_buy_col.is_some() || config.no_sell_col.is_some() {
+            stats.insert(
+                "blocked_orders_count".to_string(),
+                blocked_orders.len() as f64,
+            );
+        }
 
         Ok(BacktestResult {
             trades: engine.trades_to_df(&trades, true)?,
             equity_curve: engine.equity_to_df(&combined_equity, true)?,
+            blocked_orders: blocked_orders_to_df(&blocked_orders)?,
             stats,
         })
     }
@@ -1058,7 +1181,7 @@ impl BacktestEngine {
         &self,
         df: &DataFrame,
         symbol: Option<&str>,
-    ) -> Result<(Vec<Trade>, Vec<EquityPoint>), BacktestError> {
+    ) -> Result<(Vec<Trade>, Vec<EquityPoint>, Vec<BlockedOrder>), BacktestError> {
         let ts_col = &self.config.timestamp_col;
         let close_col = &self.config.close_col;
         let sig_col = &self.config.signal_col;
@@ -1120,10 +1243,26 @@ impl BacktestEngine {
             }
         }
         let (highs, lows) = self.load_ohlc_columns(df)?;
+        let no_buy = self.load_optional_bool_col(df, self.config.no_buy_col.as_deref())?;
+        let no_sell = self.load_optional_bool_col(df, self.config.no_sell_col.as_deref())?;
+        if let Some(ref b) = no_buy
+            && b.len() != n
+        {
+            return Err(BacktestError::InvalidInput(
+                "no_buy column length mismatch".into(),
+            ));
+        }
+        if let Some(ref s) = no_sell
+            && s.len() != n
+        {
+            return Err(BacktestError::InvalidInput(
+                "no_sell column length mismatch".into(),
+            ));
+        }
         let delay = self.config.execution_delay;
         let stops = &self.config.stop_config;
         let risk_model = &self.config.risk_model;
-        let (mut trades, mut equity_points) = run_simulation(
+        let (mut trades, mut equity_points, mut blocked_orders) = run_simulation(
             &timestamps,
             &closes,
             highs.as_deref(),
@@ -1134,6 +1273,9 @@ impl BacktestEngine {
             delay,
             stops,
             risk_model.as_ref(),
+            no_buy.as_deref(),
+            no_sell.as_deref(),
+            self.config.blocked_entry_policy,
         );
 
         if let Some(sym) = symbol {
@@ -1144,9 +1286,12 @@ impl BacktestEngine {
             for e in &mut equity_points {
                 e.symbol = Some(sym_owned.clone());
             }
+            for b in &mut blocked_orders {
+                b.symbol = Some(sym_owned.clone());
+            }
         }
 
-        Ok((trades, equity_points))
+        Ok((trades, equity_points, blocked_orders))
     }
 
     fn load_signals(
@@ -1210,12 +1355,20 @@ impl BacktestEngine {
     }
 
     fn load_entry_filters(&self, df: &DataFrame) -> Result<Option<Vec<bool>>, BacktestError> {
-        let Some(col_name) = &self.config.entry_filter_col else {
+        self.load_optional_bool_col(df, self.config.entry_filter_col.as_deref())
+    }
+
+    fn load_optional_bool_col(
+        &self,
+        df: &DataFrame,
+        col_name: Option<&str>,
+    ) -> Result<Option<Vec<bool>>, BacktestError> {
+        let Some(col_name) = col_name else {
             return Ok(None);
         };
         if df.column(col_name).is_err() {
             return Err(BacktestError::MissingColumn {
-                name: col_name.clone(),
+                name: col_name.to_string(),
             });
         }
         extract_bool_column(df.column(col_name)?.clone(), col_name).map(Some)
@@ -1541,6 +1694,7 @@ pub fn backtest_simple_bool_signal(
 ///
 /// Signed exposure: `>0` long units, `<0` short units, `0` flat. Discrete entry/exit
 /// and long↔short flips (close then open same bar). No intra-trade resizing.
+#[allow(clippy::too_many_arguments)]
 fn run_simulation(
     timestamps: &[DateTime<Utc>],
     closes: &[f64],
@@ -1552,7 +1706,10 @@ fn run_simulation(
     execution_delay: ExecutionDelay,
     stop_config: &StopConfig,
     risk_model: Option<&risk::RiskModel>,
-) -> (Vec<Trade>, Vec<EquityPoint>) {
+    no_buy: Option<&[bool]>,
+    no_sell: Option<&[bool]>,
+    blocked_entry_policy: BlockedEntryPolicy,
+) -> (Vec<Trade>, Vec<EquityPoint>, Vec<BlockedOrder>) {
     use stops::{
         OhlcBar, PositionSide, StopPositionState, evaluate_stops, trailing_level_at_entry,
     };
@@ -1565,9 +1722,11 @@ fn run_simulation(
     let mut entry_ts: Option<DateTime<Utc>> = None;
     let mut entry_metadata: Option<HashMap<String, f64>> = None;
     let mut stop_state = StopPositionState::default();
+    let mut pending_stop_exit = false;
     let mut need_signal_reset = false;
     let mut trade_id: u32 = 0;
     let mut trades: Vec<Trade> = Vec::new();
+    let mut blocked_orders: Vec<BlockedOrder> = Vec::new();
     let mut equity_points: Vec<EquityPoint> = Vec::with_capacity(closes.len());
 
     let mut record_position_exit =
@@ -1675,32 +1834,57 @@ fn run_simulation(
             continue;
         }
 
+        let buy_blocked = no_buy.and_then(|b| b.get(i).copied()).unwrap_or(false);
+        let sell_blocked = no_sell.and_then(|s| s.get(i).copied()).unwrap_or(false);
+
         // Stop / target checks while in position (before signal-driven entry).
-        if current_exposure != 0.0 && stop_config.has_stops() {
+        // A stop triggered on a locked bar stays pending and executes at the
+        // first bar where the exit side is allowed.
+        if current_exposure != 0.0 && (pending_stop_exit || stop_config.has_stops()) {
             let is_long = current_exposure > 0.0;
-            let pos_side = PositionSide::from(is_long);
-            let qty = current_exposure.abs();
-            if let Some(stop_exit) =
+            let exit_blocked = if is_long { sell_blocked } else { buy_blocked };
+            let exit_px = if pending_stop_exit {
+                Some(close)
+            } else {
+                let pos_side = PositionSide::from(is_long);
                 evaluate_stops(stop_config, ohlc, pos_side, entry_price, &mut stop_state)
-                && let Some(ets) = entry_ts.take()
-            {
-                let side = if is_long { 1 } else { -1 };
-                record_position_exit(
-                    &mut cash,
-                    trade_id,
-                    side,
-                    qty,
-                    entry_price,
-                    ets,
-                    i,
-                    stop_exit.exit_price,
-                    entry_metadata.clone(),
-                );
-                current_exposure = 0.0;
-                entry_price = 0.0;
-                stop_state = StopPositionState::default();
-                entry_metadata = None;
-                need_signal_reset = true;
+                    .map(|se| se.exit_price)
+            };
+            if let Some(raw_exit_px) = exit_px {
+                if exit_blocked {
+                    pending_stop_exit = true;
+                    blocked_orders.push(BlockedOrder {
+                        ts: timestamps[i],
+                        symbol: None,
+                        side: if is_long { "sell" } else { "buy" }.to_string(),
+                        reason: if is_long {
+                            "no_sell_stop"
+                        } else {
+                            "no_buy_stop"
+                        }
+                        .to_string(),
+                    });
+                } else if let Some(ets) = entry_ts.take() {
+                    let side = if is_long { 1 } else { -1 };
+                    let qty = current_exposure.abs();
+                    record_position_exit(
+                        &mut cash,
+                        trade_id,
+                        side,
+                        qty,
+                        entry_price,
+                        ets,
+                        i,
+                        raw_exit_px,
+                        entry_metadata.clone(),
+                    );
+                    current_exposure = 0.0;
+                    entry_price = 0.0;
+                    stop_state = StopPositionState::default();
+                    entry_metadata = None;
+                    pending_stop_exit = false;
+                    need_signal_reset = true;
+                }
             }
         }
 
@@ -1737,8 +1921,22 @@ fn run_simulation(
         let currently_in = current_exposure != 0.0;
 
         if desired == 0.0 && currently_in {
-            if let Some(ets) = entry_ts.take() {
-                let side = if current_exposure > 0.0 { 1 } else { -1 };
+            let is_long = current_exposure > 0.0;
+            let exit_blocked = if is_long { sell_blocked } else { buy_blocked };
+            if exit_blocked {
+                blocked_orders.push(BlockedOrder {
+                    ts: timestamps[i],
+                    symbol: None,
+                    side: if is_long { "sell" } else { "buy" }.to_string(),
+                    reason: if is_long {
+                        "no_sell_exit"
+                    } else {
+                        "no_buy_cover"
+                    }
+                    .to_string(),
+                });
+            } else if let Some(ets) = entry_ts.take() {
+                let side = if is_long { 1 } else { -1 };
                 record_position_exit(
                     &mut cash,
                     trade_id,
@@ -1754,6 +1952,7 @@ fn run_simulation(
                 entry_price = 0.0;
                 stop_state = StopPositionState::default();
                 entry_metadata = None;
+                pending_stop_exit = false;
             }
         } else if desired != 0.0 && !need_signal_reset {
             let want_long = desired > 0.0;
@@ -1761,34 +1960,69 @@ fn run_simulation(
             let in_short = current_exposure < 0.0;
             let flip = (want_long && in_short) || (!want_long && in_long);
 
-            if flip && let Some(ets) = entry_ts.take() {
-                let side = if in_long { 1 } else { -1 };
-                record_position_exit(
-                    &mut cash,
-                    trade_id,
-                    side,
-                    current_exposure.abs(),
-                    entry_price,
-                    ets,
-                    i,
-                    close,
-                    entry_metadata.clone(),
-                );
-                current_exposure = 0.0;
-                entry_price = 0.0;
-                stop_state = StopPositionState::default();
-                entry_metadata = None;
+            if flip {
+                let exit_blocked = if in_long { sell_blocked } else { buy_blocked };
+                if exit_blocked {
+                    blocked_orders.push(BlockedOrder {
+                        ts: timestamps[i],
+                        symbol: None,
+                        side: if in_long { "sell" } else { "buy" }.to_string(),
+                        reason: if in_long {
+                            "no_sell_exit"
+                        } else {
+                            "no_buy_cover"
+                        }
+                        .to_string(),
+                    });
+                } else if let Some(ets) = entry_ts.take() {
+                    let side = if in_long { 1 } else { -1 };
+                    record_position_exit(
+                        &mut cash,
+                        trade_id,
+                        side,
+                        current_exposure.abs(),
+                        entry_price,
+                        ets,
+                        i,
+                        close,
+                        entry_metadata.clone(),
+                    );
+                    current_exposure = 0.0;
+                    entry_price = 0.0;
+                    stop_state = StopPositionState::default();
+                    entry_metadata = None;
+                    pending_stop_exit = false;
+                }
             }
 
             if current_exposure == 0.0 {
-                let (new_tid, exp, ep, ets, em, trail) =
-                    open_position(&mut cash, trade_id, desired, i, meta.clone());
-                trade_id = new_tid;
-                current_exposure = exp;
-                entry_price = ep;
-                entry_ts = ets;
-                entry_metadata = em;
-                stop_state.trailing_stop_level = trail;
+                let entry_blocked = if want_long { buy_blocked } else { sell_blocked };
+                if entry_blocked {
+                    blocked_orders.push(BlockedOrder {
+                        ts: timestamps[i],
+                        symbol: None,
+                        side: if want_long { "buy" } else { "sell" }.to_string(),
+                        reason: if want_long {
+                            "no_buy_entry"
+                        } else {
+                            "no_sell_short_entry"
+                        }
+                        .to_string(),
+                    });
+                    if blocked_entry_policy == BlockedEntryPolicy::Cancel {
+                        need_signal_reset = true;
+                    }
+                } else {
+                    let (new_tid, exp, ep, ets, em, trail) =
+                        open_position(&mut cash, trade_id, desired, i, meta.clone());
+                    trade_id = new_tid;
+                    current_exposure = exp;
+                    entry_price = ep;
+                    entry_ts = ets;
+                    entry_metadata = em;
+                    stop_state.trailing_stop_level = trail;
+                    pending_stop_exit = false;
+                }
             }
         }
 
@@ -1833,7 +2067,7 @@ fn run_simulation(
         }
     }
 
-    (trades, equity_points)
+    (trades, equity_points, blocked_orders)
 }
 
 /// Run simulation in streaming mode driven by a `Next<T>` signal generator.
@@ -1844,14 +2078,41 @@ fn run_simulation(
 /// Use fresh generator instances for each run in tests.
 pub fn run_streaming_simulation<G>(
     bars: &[Bar],
+    generator: G,
+    config: BacktestConfig,
+) -> Result<BacktestResult, BacktestError>
+where
+    G: for<'a> Next<&'a Bar, Output = StrategySignal>,
+{
+    run_streaming_simulation_with_locks(bars, generator, config, None, None)
+}
+
+/// Streaming simulation variant accepting optional per-fill-bar direction locks
+/// (`no_buy`, `no_sell`) matching batch `BacktestConfig.no_buy_col` / `no_sell_col`.
+pub fn run_streaming_simulation_with_locks<G>(
+    bars: &[Bar],
     mut generator: G,
     config: BacktestConfig,
+    no_buy: Option<&[bool]>,
+    no_sell: Option<&[bool]>,
 ) -> Result<BacktestResult, BacktestError>
 where
     G: for<'a> Next<&'a Bar, Output = StrategySignal>,
 {
     if bars.is_empty() {
         return Err(BacktestError::InvalidInput("empty bars".into()));
+    }
+    if let Some(b) = no_buy
+        && b.len() != bars.len()
+    {
+        return Err(BacktestError::InvalidInput("no_buy length mismatch".into()));
+    }
+    if let Some(s) = no_sell
+        && s.len() != bars.len()
+    {
+        return Err(BacktestError::InvalidInput(
+            "no_sell length mismatch".into(),
+        ));
     }
 
     let timestamps: Vec<DateTime<Utc>> = bars.iter().map(|b| b.ts).collect();
@@ -1866,7 +2127,7 @@ where
     let delay = config.execution_delay;
     let stops = &config.stop_config;
     let risk_model = &config.risk_model;
-    let (trades, equity_points) = run_simulation(
+    let (trades, equity_points, blocked_orders) = run_simulation(
         &timestamps,
         &closes,
         if use_ohlc {
@@ -1888,6 +2149,9 @@ where
         delay,
         stops,
         risk_model.as_ref(),
+        no_buy,
+        no_sell,
+        config.blocked_entry_policy,
     );
 
     // Build Polars (same as batch)
@@ -1965,9 +2229,21 @@ where
     stats.insert("num_trades".to_string(), num_trades);
     stats.insert("net_pnl".to_string(), final_equity - initial_cash);
 
+    if config.no_buy_col.is_some()
+        || config.no_sell_col.is_some()
+        || no_buy.is_some()
+        || no_sell.is_some()
+    {
+        stats.insert(
+            "blocked_orders_count".to_string(),
+            blocked_orders.len() as f64,
+        );
+    }
+
     Ok(BacktestResult {
         trades: trades_df,
         equity_curve: equity_df,
+        blocked_orders: blocked_orders_to_df(&blocked_orders)?,
         stats,
     })
 }

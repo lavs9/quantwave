@@ -467,6 +467,7 @@ mod tests {
         BacktestResult {
             trades,
             equity_curve: equity,
+            blocked_orders: crate::empty_blocked_orders_df(),
             stats: std::collections::HashMap::from([
                 ("initial_cash".to_string(), initial),
                 (
@@ -520,6 +521,7 @@ mod tests {
         BacktestResult {
             trades: DataFrame::empty(),
             equity_curve: equity,
+            blocked_orders: crate::empty_blocked_orders_df(),
             stats: std::collections::HashMap::from([(
                 "initial_cash".to_string(),
                 eqs.first().copied().unwrap_or(100_000.0),

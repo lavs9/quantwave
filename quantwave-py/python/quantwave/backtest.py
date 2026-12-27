@@ -23,6 +23,46 @@ from quantwave._backtest import (
 )
 from quantwave.backtest_types import PerformanceMetrics, BacktestStats
 
+def circuit_lock_columns(
+    df,
+    *,
+    high: str = "high",
+    low: str = "low",
+    close: str = "close",
+    no_buy_col: str = "no_buy",
+    no_sell_col: str = "no_sell",
+    by: str | None = None,
+    tol: float = 1e-9,
+):
+    """Derive direction-aware fill-bar circuit-lock boolean columns.
+
+    Marks a bar locked at the upper limit (``no_buy_col=True``) when
+    ``abs(high - low) <= tol`` and ``close > prev_close``, and locked at the
+    lower limit (``no_sell_col=True``) when ``abs(high - low) <= tol`` and
+    ``close < prev_close``. Bar 0 (no previous close) defaults to ``False``.
+
+    Args:
+        df: Polars ``DataFrame`` or ``LazyFrame``.
+        high: High price column name.
+        low: Low price column name.
+        close: Close price column name.
+        no_buy_col: Output column name blocking buys (long entries / short covers).
+        no_sell_col: Output column name blocking sells (long exits / short entries).
+        by: Optional symbol column for per-symbol ``prev_close`` shifts.
+        tol: Absolute tolerance for ``high == low``.
+    """
+    import polars as pl
+
+    prev_close = pl.col(close).shift(1)
+    if by is not None:
+        prev_close = prev_close.over(by)
+    locked = (pl.col(high) - pl.col(low)).abs() <= tol
+    return df.with_columns(
+        (locked & (pl.col(close) > prev_close)).fill_null(False).alias(no_buy_col),
+        (locked & (pl.col(close) < prev_close)).fill_null(False).alias(no_sell_col),
+    )
+
+
 class BacktestResult:
     """Raw backtest result with trades and stats."""
     def __init__(self, inner: _BacktestResult):
@@ -37,6 +77,11 @@ class BacktestResult:
     def equity_curve(self):
         """Polars DataFrame of the portfolio equity curve over time."""
         return self._inner.equity_curve
+
+    @property
+    def blocked_orders(self):
+        """Polars DataFrame of orders suppressed by fill-bar locks (`ts`, `symbol`, `side`, `reason`)."""
+        return self._inner.blocked_orders
         
     def stats(self) -> BacktestStats:
         """Core summary statistics from the backtest."""
@@ -75,6 +120,11 @@ class BacktestReport:
     def equity_curve(self):
         """Polars DataFrame of the portfolio equity curve over time."""
         return self._inner.equity_curve
+
+    @property
+    def blocked_orders(self):
+        """Polars DataFrame of orders suppressed by fill-bar locks (`ts`, `symbol`, `side`, `reason`)."""
+        return self._inner.blocked_orders
         
     @property
     def result(self) -> BacktestResult:

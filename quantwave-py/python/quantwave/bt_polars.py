@@ -147,6 +147,9 @@ def _config_from_kwargs(
     signal_type: str = "weight",
     risk_model: dict | None = None,
     rebalance_policy: dict | None = None,
+    no_buy_col: str | None = None,
+    no_sell_col: str | None = None,
+    blocked_entry_policy: str = "retry",
 ) -> BacktestConfig:
     return BacktestConfig(
         signal_col=signal,
@@ -170,6 +173,9 @@ def _config_from_kwargs(
         signal_type=signal_type,
         risk_model=risk_model,
         rebalance_policy=rebalance_policy,
+        no_buy_col=no_buy_col,
+        no_sell_col=no_sell_col,
+        blocked_entry_policy=blocked_entry_policy,
     )
 
 
@@ -213,6 +219,9 @@ class BtLazyNamespace:
         trailing_stop_pct: float | None = None,
         touched_exit: bool = False,
         risk_model: dict | None = None,
+        no_buy_col: str | None = None,
+        no_sell_col: str | None = None,
+        blocked_entry_policy: str = "retry",
         skip_warmup_trim: bool = False,
     ):
         """Run a backtest and return the raw :class:`BacktestResult`.
@@ -254,6 +263,9 @@ class BtLazyNamespace:
             trailing_stop_pct=trailing_stop_pct,
             touched_exit=touched_exit,
             risk_model=risk_model,
+            no_buy_col=no_buy_col,
+            no_sell_col=no_sell_col,
+            blocked_entry_policy=blocked_entry_policy,
         )
         df = self._ldf.collect()
         df = _handle_warmup(
@@ -281,6 +293,9 @@ class BtLazyNamespace:
         trailing_stop_pct: float | None = None,
         touched_exit: bool = False,
         risk_model: dict | None = None,
+        no_buy_col: str | None = None,
+        no_sell_col: str | None = None,
+        blocked_entry_policy: str = "retry",
         skip_warmup_trim: bool = False,
     ):
         """Run a backtest and return a full report (metrics, trades, equity).
@@ -360,6 +375,9 @@ class BtLazyNamespace:
             trailing_stop_pct=trailing_stop_pct,
             touched_exit=touched_exit,
             risk_model=risk_model,
+            no_buy_col=no_buy_col,
+            no_sell_col=no_sell_col,
+            blocked_entry_policy=blocked_entry_policy,
         )
         df = self._ldf.collect()
         df = _handle_warmup(
@@ -441,6 +459,9 @@ class BtLazyNamespace:
         portfolio_allocator: str = "equal_weight",
         signal_type: str = "weight",
         rebalance_policy: dict | None = None,
+        no_buy_col: str | None = None,
+        no_sell_col: str | None = None,
+        blocked_entry_policy: str = "retry",
         skip_warmup_trim: bool = False,
     ):
         """Shared-capital multi-symbol backtest.
@@ -497,6 +518,9 @@ class BtLazyNamespace:
             portfolio_allocator=portfolio_allocator,
             signal_type=signal_type,
             rebalance_policy=rebalance_policy,
+            no_buy_col=no_buy_col,
+            no_sell_col=no_sell_col,
+            blocked_entry_policy=blocked_entry_policy,
         )
         df = self._ldf.collect()
         df = _handle_warmup(

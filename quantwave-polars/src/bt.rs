@@ -4,11 +4,12 @@
 
 use polars::prelude::*;
 use quantwave_backtest::{
-    BacktestConfig, BacktestEngine, BacktestError, BacktestReport, BacktestResult, CostModel,
-    CrossSectionalConfig, ExecutionDelay, MonteCarloConfig, MonteCarloPathSummary,
-    MonteCarloReturnConfig, MonteCarloSummary, StopConfig, SweepVariant, WalkForwardConfig,
-    monte_carlo_return_paths, monte_carlo_trade_bootstrap, run_cross_sectional_backtest,
-    run_param_sweep, run_walk_forward, run_walk_forward_optimize, single_param_variants,
+    BacktestConfig, BacktestEngine, BacktestError, BacktestReport, BacktestResult,
+    BlockedEntryPolicy, CostModel, CrossSectionalConfig, ExecutionDelay, MonteCarloConfig,
+    MonteCarloPathSummary, MonteCarloReturnConfig, MonteCarloSummary, StopConfig, SweepVariant,
+    WalkForwardConfig, monte_carlo_return_paths, monte_carlo_trade_bootstrap,
+    run_cross_sectional_backtest, run_param_sweep, run_walk_forward, run_walk_forward_optimize,
+    single_param_variants,
 };
 
 /// Extension trait: `LazyFrame::bt()`.
@@ -35,6 +36,12 @@ pub struct BtOptions {
     pub stop_loss_pct: Option<f64>,
     pub take_profit_pct: Option<f64>,
     pub trailing_stop_pct: Option<f64>,
+    /// Optional fill-bar boolean column blocking buy executions (long entry / short cover).
+    pub no_buy_col: Option<String>,
+    /// Optional fill-bar boolean column blocking sell executions (long exit / short entry).
+    pub no_sell_col: Option<String>,
+    /// Policy for blocked entries (`Retry` default or `Cancel`).
+    pub blocked_entry_policy: BlockedEntryPolicy,
 }
 
 impl Default for BtOptions {
@@ -54,6 +61,9 @@ impl Default for BtOptions {
             stop_loss_pct: None,
             take_profit_pct: None,
             trailing_stop_pct: None,
+            no_buy_col: None,
+            no_sell_col: None,
+            blocked_entry_policy: BlockedEntryPolicy::default(),
         }
     }
 }
@@ -88,6 +98,9 @@ impl BtOptions {
                 trailing_stop_pct: self.trailing_stop_pct,
                 ..Default::default()
             },
+            no_buy_col: self.no_buy_col,
+            no_sell_col: self.no_sell_col,
+            blocked_entry_policy: self.blocked_entry_policy,
             ..Default::default()
         }
     }

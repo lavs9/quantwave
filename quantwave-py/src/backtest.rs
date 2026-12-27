@@ -15,15 +15,15 @@ use quantwave_backtest::risk::{
 };
 use quantwave_backtest::{
     BacktestConfig, BacktestEngine, BacktestError, BacktestReport, BacktestResult,
-    BenchmarkMetrics, CostModel, DsrResult, ExecutionDelay, ExecutionModel, InFoldOptimizer,
-    MonteCarloConfig, MonteCarloPathSummary, MonteCarloReturnConfig, MonteCarloSummary, Order,
-    OrderType, PboResult, PerformanceMetrics, PortfolioAllocator, PortfolioMode, PropFirmConfig,
-    PropFirmRuleSet, PsrResult, PurgedFold, RebalancePolicy, Side, SignalType, StopConfig,
-    StopEvaluationMode, SweepVariant, TearsheetOptions, TpeConfig, WalkForwardConfig,
-    deflated_sharpe_ratio, monte_carlo_return_paths, monte_carlo_trade_bootstrap,
-    probabilistic_sharpe_ratio, probability_of_backtest_overfitting, purged_kfold_splits,
-    render_tearsheet_html, run_order_simulation, run_walk_forward, run_walk_forward_optimize_with,
-    simulate_prop_firm_paths,
+    BenchmarkMetrics, BlockedEntryPolicy, CostModel, DsrResult, ExecutionDelay, ExecutionModel,
+    InFoldOptimizer, MonteCarloConfig, MonteCarloPathSummary, MonteCarloReturnConfig,
+    MonteCarloSummary, Order, OrderType, PboResult, PerformanceMetrics, PortfolioAllocator,
+    PortfolioMode, PropFirmConfig, PropFirmRuleSet, PsrResult, PurgedFold, RebalancePolicy, Side,
+    SignalType, StopConfig, StopEvaluationMode, SweepVariant, TearsheetOptions, TpeConfig,
+    WalkForwardConfig, deflated_sharpe_ratio, monte_carlo_return_paths,
+    monte_carlo_trade_bootstrap, probabilistic_sharpe_ratio, probability_of_backtest_overfitting,
+    purged_kfold_splits, render_tearsheet_html, run_order_simulation, run_walk_forward,
+    run_walk_forward_optimize_with, simulate_prop_firm_paths,
 };
 use std::io::Cursor;
 
@@ -104,6 +104,16 @@ fn parse_execution_delay(s: &str) -> PyResult<ExecutionDelay> {
         "next_bar" | "nextbar" | "t1" => Ok(ExecutionDelay::NextBar),
         other => Err(PyValueError::new_err(format!(
             "execution_delay must be 'same_bar' or 'next_bar', got '{other}'"
+        ))),
+    }
+}
+
+fn parse_blocked_entry_policy(s: &str) -> PyResult<BlockedEntryPolicy> {
+    match s.to_ascii_lowercase().as_str() {
+        "retry" => Ok(BlockedEntryPolicy::Retry),
+        "cancel" => Ok(BlockedEntryPolicy::Cancel),
+        other => Err(PyValueError::new_err(format!(
+            "blocked_entry_policy must be 'retry' or 'cancel', got '{other}'"
         ))),
     }
 }
@@ -432,6 +442,9 @@ impl PyBacktestConfig {
         signal_type = "weight",
         risk_model = None,
         rebalance_policy = None,
+        no_buy_col = None,
+        no_sell_col = None,
+        blocked_entry_policy = "retry",
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -456,6 +469,9 @@ impl PyBacktestConfig {
         signal_type: &str,
         risk_model: Option<Bound<'_, PyDict>>,
         rebalance_policy: Option<Bound<'_, PyDict>>,
+        no_buy_col: Option<String>,
+        no_sell_col: Option<String>,
+        blocked_entry_policy: &str,
     ) -> PyResult<Self> {
         let costs = CostModel {
             commission_bps,
@@ -491,6 +507,9 @@ impl PyBacktestConfig {
                 signal_type: parse_signal_type(signal_type)?,
                 risk_model,
                 rebalance_policy,
+                no_buy_col,
+                no_sell_col,
+                blocked_entry_policy: parse_blocked_entry_policy(blocked_entry_policy)?,
                 ..Default::default()
             },
         })
@@ -570,6 +589,11 @@ impl PyBacktestResult {
         PyDataFrame(self.inner.equity_curve.clone())
     }
 
+    #[getter]
+    fn blocked_orders(&self) -> PyDataFrame {
+        PyDataFrame(self.inner.blocked_orders.clone())
+    }
+
     fn stats<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         stats_to_dict(py, &self.inner.stats)
     }
@@ -616,11 +640,13 @@ impl PyBacktestReport {
         // `BacktestReport` owns the result; clone for Python getter semantics.
         let trades = self.inner.result.trades.clone();
         let equity_curve = self.inner.result.equity_curve.clone();
+        let blocked_orders = self.inner.result.blocked_orders.clone();
         let stats = self.inner.result.stats.clone();
         PyBacktestResult {
             inner: BacktestResult {
                 trades,
                 equity_curve,
+                blocked_orders,
                 stats,
             },
         }
@@ -638,6 +664,13 @@ impl PyBacktestReport {
     #[getter]
     fn equity_curve(&self) -> PyDataFrame {
         PyDataFrame(self.inner.result.equity_curve.clone())
+    }
+
+    /// Polars DataFrame of orders suppressed by fill-bar direction locks
+    /// (`ts`, `symbol`, `side`, `reason`).
+    #[getter]
+    fn blocked_orders(&self) -> PyDataFrame {
+        PyDataFrame(self.inner.result.blocked_orders.clone())
     }
 
     /// Core summary statistics from the backtest (same contract as
@@ -711,6 +744,7 @@ impl PyBacktestReport {
                 result: BacktestResult {
                     trades: self.inner.result.trades.clone(),
                     equity_curve: self.inner.result.equity_curve.clone(),
+                    blocked_orders: self.inner.result.blocked_orders.clone(),
                     stats: self.inner.result.stats.clone(),
                 },
                 metrics,
