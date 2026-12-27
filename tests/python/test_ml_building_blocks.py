@@ -1,4 +1,4 @@
-"""Tests for quantwave-32no building blocks (.2 through .6)."""
+"""Tests for QuantWave causal ML building blocks."""
 
 import math
 
