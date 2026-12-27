@@ -119,7 +119,7 @@ The same engine runs order-driven fills (`.bt.order_backtest`), risk overlays (`
 - [Browse All Indicators](https://lavs9.github.io/quantwave/guides/indicators/)
 - [See Real Benchmarks](https://lavs9.github.io/quantwave/benchmarks/)
 - [Neural Networks (`quantwave-nn`)](https://github.com/lavs9/quantwave-nn) — PyTorch TIN/KAN/Fuzzy layers, causal backbones, and `PSR`/`DSR`/`PBO` benchmarks ([PyPI](https://pypi.org/project/quantwave-nn/))
-- [Agent Skill](https://lavs9.github.io/quantwave/guides/agent-skill/) — teach your coding agent QuantWave's conventions (and its silent footguns)
+- [Agent Skill (`skills/quantwave/`)](skills/quantwave/) — installable skill teaching coding agents QuantWave's workflows, `ML`/`quantwave-nn` boundary, and silent numeric traps + standalone `check_usage.py` linter ([guide](https://lavs9.github.io/quantwave/guides/agent-skill/))
 - [llms.txt](https://lavs9.github.io/quantwave/llms.txt) (AI crawler index)
 - [Latest Release Notes](https://github.com/lavs9/quantwave/releases/latest)
 - [Ask DeepWiki](https://deepwiki.com/lavs9/quantwave)
