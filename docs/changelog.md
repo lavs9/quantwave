@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-27
+
+### Added
+- **Causal ML & Neural-Network Building Blocks (`quantwave-core::ml`, `quantwave.ml`).**
+  - **Normalizers with train/eval freeze:** `RollingZScore`, `RollingRobustMad`, `ExpandingScaler`, and `RevIn` (`NormalizerMode::{Training, Eval}`, `NormStats`, `serde` snapshots) for leakage-free normalization across streaming and batch pipelines.
+  - **Causal windowing & positional encodings:** `WindowedTensorBuilder`, `StreamingWindowBuffer` (`TensorLayout::{BarMajor, ChannelMajor}`), `cyclical_encode`, `cyclical_session_encoding`, `phase_encoding`, and `sinusoidal_position_encoding`.
+  - **Fuzzy encoding:** `MembershipShape`, `FuzzyTerm`, and `FuzzyEncoder` with presets and analytical derivatives.
+  - **Drift monitoring & regime routing:** `DriftMonitor` built on `PELT` (`DriftEvent`, `DriftStatus`, `DriftReason`), `normalize_regime_probs`, and `route_regime_experts`.
+  - **Multi-asset & volume-bar builders:** `MultiAssetTensor`, `build_multi_asset_tensor`, `VolumeBar`, and `build_volume_bars`.
+  - **Feature screening & labeling (`quantwave.feature_screener`, `quantwave.feature_labels`):** `screen_features`, `estimate_seq_len`, `atr_normalized_returns`, `meta_labels`, and `sample_weights`.
+
+### Fixed
+- **Numerical stability on abrupt scale jumps:** Added deterministic two-pass exact centered fallback in `RollingCov` (microstructure indicators) and `RollingVariance::exact_sse()` with exact `0.0` constant-window short-circuit (`RollingZScore`).
+- **WASM packaging metadata:** Inlined literal `[package]` fields (`edition`, `license`, `authors`, `repository`, `keywords`) in `quantwave-wasm/Cargo.toml` for `wasm-pack` compatibility.
+
+### Changed
+- Removed historical internal tracker IDs from production code comments, tests, and scripts.
+
 ## [0.13.2] - 2026-12-20
 
 ### Changed
