@@ -9,6 +9,7 @@
 #   2. build-python-*    — wheels (linux x64/arm, macOS, windows)
 #   3. verify-python-wheel — import + RSI smoke on 3.9/3.11/3.12/3.13
 #   4. publish-python    — PyPI via OIDC trusted publisher (no API token)
+#   5. create-github-release — GitHub Release from docs/releases/X.Y.Z.md
 #
 # PyPI trusted publisher must match THIS filename exactly: release.yml
 #   Repository: lavs9/quantwave
@@ -153,3 +154,32 @@ jobs:
           packages-dir: dist/
           skip-existing: true
           verbose: true
+
+  create-github-release:
+    name: Create GitHub Release
+    needs: [publish-rust, publish-python]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create GitHub Release from docs/releases notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          NOTES_FILE="docs/releases/${VERSION}.md"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists; skipping."
+            exit 0
+          fi
+          if [[ -f "$NOTES_FILE" ]]; then
+            HEADLINE="$(head -n 1 "$NOTES_FILE" | sed -E 's/^# (Release )?//')"
+            TITLE="v${HEADLINE}"
+            [[ "$TITLE" == v"${VERSION}"* ]] || TITLE="$TAG"
+            gh release create "$TAG" --verify-tag --latest --title "$TITLE" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" --verify-tag --latest --title "$TAG" --generate-notes
+          fi
