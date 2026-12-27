@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Crate / package names — not tracker IDs.
 _CRATE_NAMES = frozenset(
-    {"core", "plugins", "python", "py", "backtest", "polars", "wasm", "xtask"}
+    {"core", "plugins", "python", "py", "backtest", "polars", "wasm", "xtask", "nn"}
 )
 
 # Tracker IDs are random base36 — roughly a quarter start with a digit
