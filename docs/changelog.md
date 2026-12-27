@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-27
+
+### Added
+- **Direction-Aware Blocked Fills for Circuit-Locked Bars (GH-75).**
+  - Opt-in `no_buy_col`, `no_sell_col`, and `blocked_entry_policy` (`"retry"` default or `"cancel"`) on `BacktestConfig`, `.bt.backtest`, `.bt.backtest_with_report`, and `.bt.portfolio_backtest` (off by default; existing runs unchanged).
+  - Read strictly on the **fill bar** (`execution_delay="next_bar"`): upper-limit lock (`no_buy=true`) blocks buys (long entries and short covers); lower-limit lock (`no_sell=true`) blocks sells (long signal/stop exits and short entries) and defers exits (`pending_stop_exit`) until the first unlocked bar.
+  - Shared-capital portfolios process exits before entries in two phases so blocked exits keep their notional locked regardless of symbol sort order.
+  - Emits `result.blocked_orders` / `report.blocked_orders` (`ts`, `symbol`, `side`, `reason`) and conditional `stats["blocked_orders_count"]` (while keeping `report.metrics()` fixed at 10 keys), plus `quantwave.backtest.circuit_lock_columns` helper and full batch ↔ streaming parity (`run_streaming_simulation_with_locks`, `run_shared_capital_streaming_simulation_with_locks`).
+- **2nd-Order Greeks, SVI Smile Calibration & Multivariate Gaussian HMM (`quantwave-core`).**
+  - `bs_vanna`, `bs_volga`, `bs_charm`, `black76_vanna`, `black76_volga`, and `black76_charm` in `quantwave_core::options_india::black_scholes`.
+  - Raw SVI smile parameterization and Zeliade quasi-explicit calibration (`SviParams`, `SviFitConfig`, `SviFitResult`, `calibrate_svi`, `SviError`, Durrleman butterfly-arbitrage density `g(k) >= 0`) in `quantwave_core::options_india::svi`.
+  - Multivariate Gaussian HMM (`CovarianceType::{Full, Diagonal}`, `MultivariateHmmParams`, `MultivariateHmmFilter`, `fit_multivariate_em`) in `quantwave_core::regimes::multivariate_hmm`.
+- **Execution Realism (`quantwave-backtest`).**
+  - Volatility-scaled square-root market impact and post-trade markout TCA / implementation shortfall (`MarketImpactModel`, `ImpactBreakdown`, `FillRecord`, `MarkoutHorizonReport`, `MarkoutTcaReport`, `compute_markout_tca`) in `quantwave_backtest::tca`.
+  - Latency, conservative touch-vs-through passive limit queue depletion, and optional impact in `RealisticOrderSim` / `run_realistic_order_simulation` (`QueueLatencyConfig`, `SimulatedFill`) with batch ↔ streaming parity.
+  - `ShadowLiveBridge<B>` (`BridgeMode::{Live, Shadow}`, `ShadowDivergence`, `ShadowSummary`) in `quantwave_backtest::live_bridge`.
+
+### Changed
+- Companion repository `quantwave-nn` linked from `README.md` and `docs/guides/ml_features.md`.
+- Agent skill moved to `skills/quantwave/` and refreshed for `0.14.x`.
+- Refreshed generated safety and validation stats (`267` zero-unsafe/zero-panic core production files, `1,094` Rust tests).
+- Rust `BacktestConfig` and `BacktestResult` gained new fields (`no_buy_col`, `no_sell_col`, `blocked_entry_policy`, `blocked_orders`); external Rust callers constructing those structs literally should use `..Default::default()`. The Python `.bt` API is purely additive.
+
 ## [0.14.0] - 2026-12-27
 
 ### Added
