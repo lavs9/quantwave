@@ -21,11 +21,7 @@ impl OptionType {
 
 impl From<bool> for OptionType {
     fn from(is_call: bool) -> Self {
-        if is_call {
-            Self::Call
-        } else {
-            Self::Put
-        }
+        if is_call { Self::Call } else { Self::Put }
     }
 }
 
@@ -56,17 +52,9 @@ pub fn bs_put_price(s: f64, k: f64, r: f64, t: f64, sigma: f64) -> f64 {
 pub fn bs_delta(s: f64, k: f64, r: f64, t: f64, sigma: f64, option_type: OptionType) -> f64 {
     if t <= 0.0 {
         return if option_type.is_call() {
-            if s > k {
-                1.0
-            } else {
-                0.0
-            }
+            if s > k { 1.0 } else { 0.0 }
         } else {
-            if s < k {
-                -1.0
-            } else {
-                0.0
-            }
+            if s < k { -1.0 } else { 0.0 }
         };
     }
     let d1 = ((s / k).ln() + (r + 0.5 * sigma * sigma) * t) / (sigma * t.sqrt());
@@ -123,6 +111,52 @@ pub fn bs_rho(s: f64, k: f64, r: f64, t: f64, sigma: f64, option_type: OptionTyp
     } else {
         -k * t * (-r * t).exp() * norm_cdf(-d2)
     }
+}
+
+/// Black-Scholes Vanna (`d(Delta)/d(sigma) = d(Vega)/d(S)`).
+///
+/// Identical for calls and puts because put-call delta differs by a constant.
+#[must_use]
+pub fn bs_vanna(s: f64, k: f64, r: f64, t: f64, sigma: f64) -> f64 {
+    if t <= 0.0 || s <= 0.0 || k <= 0.0 || sigma <= 0.0 {
+        return 0.0;
+    }
+    let sqrt_t = t.sqrt();
+    let d1 = ((s / k).ln() + (r + 0.5 * sigma * sigma) * t) / (sigma * sqrt_t);
+    let d2 = d1 - sigma * sqrt_t;
+    -norm_pdf(d1) * d2 / sigma
+}
+
+/// Black-Scholes Volga / Vomma (`d^2(Price)/d(sigma)^2 = d(Vega)/d(sigma)`).
+///
+/// Identical for calls and puts.
+#[must_use]
+pub fn bs_volga(s: f64, k: f64, r: f64, t: f64, sigma: f64) -> f64 {
+    if t <= 0.0 || s <= 0.0 || k <= 0.0 || sigma <= 0.0 {
+        return 0.0;
+    }
+    let sqrt_t = t.sqrt();
+    let d1 = ((s / k).ln() + (r + 0.5 * sigma * sigma) * t) / (sigma * sqrt_t);
+    let d2 = d1 - sigma * sqrt_t;
+    let vega = s * norm_pdf(d1) * sqrt_t;
+    vega * d1 * d2 / sigma
+}
+
+/// Black-Scholes Charm (delta decay per calendar day as time-to-expiry decreases).
+///
+/// Defined as `-(d(Delta)/d(T)) / 365.0`, matching [`bs_theta`]'s per-calendar-day
+/// convention. Identical for calls and puts with zero dividend yield.
+#[must_use]
+pub fn bs_charm(s: f64, k: f64, r: f64, t: f64, sigma: f64, _option_type: OptionType) -> f64 {
+    if t <= 0.0 || s <= 0.0 || k <= 0.0 || sigma <= 0.0 {
+        return 0.0;
+    }
+    let sqrt_t = t.sqrt();
+    let d1 = ((s / k).ln() + (r + 0.5 * sigma * sigma) * t) / (sigma * sqrt_t);
+    let d2 = d1 - sigma * sqrt_t;
+    let d_delta_d_t =
+        norm_pdf(d1) * (2.0 * r * t - d2 * sigma * sqrt_t) / (2.0 * t * sigma * sqrt_t);
+    -d_delta_d_t / 365.0
 }
 
 /// Black-76 European call price on forward / futures price F.
@@ -200,6 +234,50 @@ pub fn black76_theta(f: f64, k: f64, r: f64, t: f64, sigma: f64, option_type: Op
     theta_annual / 365.0
 }
 
+/// Black-76 Vanna (`d(Delta)/d(sigma)`) w.r.t. forward price `F`.
+#[must_use]
+pub fn black76_vanna(f: f64, k: f64, r: f64, t: f64, sigma: f64) -> f64 {
+    if t <= 0.0 || f <= 0.0 || k <= 0.0 || sigma <= 0.0 {
+        return 0.0;
+    }
+    let sqrt_t = t.sqrt();
+    let d1 = ((f / k).ln() + 0.5 * sigma * sigma * t) / (sigma * sqrt_t);
+    let d2 = d1 - sigma * sqrt_t;
+    -(-r * t).exp() * norm_pdf(d1) * d2 / sigma
+}
+
+/// Black-76 Volga / Vomma (`d^2(Price)/d(sigma)^2`) w.r.t. volatility `sigma`.
+#[must_use]
+pub fn black76_volga(f: f64, k: f64, r: f64, t: f64, sigma: f64) -> f64 {
+    if t <= 0.0 || f <= 0.0 || k <= 0.0 || sigma <= 0.0 {
+        return 0.0;
+    }
+    let sqrt_t = t.sqrt();
+    let d1 = ((f / k).ln() + 0.5 * sigma * sigma * t) / (sigma * sqrt_t);
+    let d2 = d1 - sigma * sqrt_t;
+    let vega = (-r * t).exp() * f * norm_pdf(d1) * sqrt_t;
+    vega * d1 * d2 / sigma
+}
+
+/// Black-76 Charm (delta decay per calendar day as time-to-expiry decreases).
+#[must_use]
+pub fn black76_charm(f: f64, k: f64, r: f64, t: f64, sigma: f64, option_type: OptionType) -> f64 {
+    if t <= 0.0 || f <= 0.0 || k <= 0.0 || sigma <= 0.0 {
+        return 0.0;
+    }
+    let sqrt_t = t.sqrt();
+    let d1 = ((f / k).ln() + 0.5 * sigma * sigma * t) / (sigma * sqrt_t);
+    let d2 = d1 - sigma * sqrt_t;
+    let df = (-r * t).exp();
+    let cdf_term = if option_type.is_call() {
+        norm_cdf(d1)
+    } else {
+        norm_cdf(d1) - 1.0
+    };
+    let d_delta_d_t = df * (-r * cdf_term - norm_pdf(d1) * d2 / (2.0 * t));
+    -d_delta_d_t / 365.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,5 +341,65 @@ mod tests {
         let v_bs = bs_vega(s, k, r, t, sigma);
         let v_76 = black76_vega(f, k, r, t, sigma);
         approx::assert_relative_eq!(v_bs, v_76, epsilon = 1e-11);
+    }
+
+    #[test]
+    fn test_second_order_greeks_match_finite_differences() {
+        let s = 100.0;
+        let k = 105.0;
+        let r = 0.05;
+        let t = 0.5;
+        let sigma = 0.22;
+        let h_sig = 1e-5;
+        let h_t = 1e-5;
+
+        // BS Vanna: d(delta)/d(sigma)
+        let fd_vanna = (bs_delta(s, k, r, t, sigma + h_sig, OptionType::Call)
+            - bs_delta(s, k, r, t, sigma - h_sig, OptionType::Call))
+            / (2.0 * h_sig);
+        approx::assert_relative_eq!(bs_vanna(s, k, r, t, sigma), fd_vanna, epsilon = 1e-6);
+
+        // BS Volga: d(vega)/d(sigma)
+        let fd_volga = (bs_vega(s, k, r, t, sigma + h_sig) - bs_vega(s, k, r, t, sigma - h_sig))
+            / (2.0 * h_sig);
+        approx::assert_relative_eq!(bs_volga(s, k, r, t, sigma), fd_volga, epsilon = 1e-4);
+
+        // BS Charm: delta decay per calendar day as T shrinks
+        let fd_charm = (bs_delta(s, k, r, t - h_t, sigma, OptionType::Call)
+            - bs_delta(s, k, r, t + h_t, sigma, OptionType::Call))
+            / (2.0 * h_t * 365.0);
+        approx::assert_relative_eq!(
+            bs_charm(s, k, r, t, sigma, OptionType::Call),
+            fd_charm,
+            epsilon = 1e-6
+        );
+        approx::assert_relative_eq!(
+            bs_charm(s, k, r, t, sigma, OptionType::Put),
+            fd_charm,
+            epsilon = 1e-6
+        );
+
+        // Black-76 Vanna, Volga, Charm
+        let f = s * (r * t).exp();
+        let fd76_vanna = (black76_delta(f, k, r, t, sigma + h_sig, OptionType::Call)
+            - black76_delta(f, k, r, t, sigma - h_sig, OptionType::Call))
+            / (2.0 * h_sig);
+        approx::assert_relative_eq!(black76_vanna(f, k, r, t, sigma), fd76_vanna, epsilon = 1e-6);
+
+        let fd76_volga = (black76_vega(f, k, r, t, sigma + h_sig)
+            - black76_vega(f, k, r, t, sigma - h_sig))
+            / (2.0 * h_sig);
+        approx::assert_relative_eq!(black76_volga(f, k, r, t, sigma), fd76_volga, epsilon = 1e-4);
+
+        for opt in [OptionType::Call, OptionType::Put] {
+            let fd76_charm = (black76_delta(f, k, r, t - h_t, sigma, opt)
+                - black76_delta(f, k, r, t + h_t, sigma, opt))
+                / (2.0 * h_t * 365.0);
+            approx::assert_relative_eq!(
+                black76_charm(f, k, r, t, sigma, opt),
+                fd76_charm,
+                epsilon = 1e-6
+            );
+        }
     }
 }

@@ -7,6 +7,7 @@ pub mod ecld;
 pub mod gaussian_hmm;
 pub mod hmm;
 pub mod hmm_forecast;
+pub mod multivariate_hmm;
 pub mod volatility_clustering;
 
 pub use ecld::{ecld_cdf, ecld_log_pdf, ecld_pdf, ecld_variance, natural_to_work, work_to_natural};
@@ -18,6 +19,10 @@ pub use hmm_forecast::{
     HmmDecodeStatsRow, HmmDiagnostics, HmmStateObsStats, calc_stats_from_obs, decode_stats_history,
     forecast_observation_mean, forecast_observation_pdf, forecast_state, forecast_volatility,
     pseudo_residuals,
+};
+pub use multivariate_hmm::{
+    CovarianceType, MultivariateHmmDecode, MultivariateHmmError, MultivariateHmmFilter,
+    MultivariateHmmFitConfig, MultivariateHmmFitResult, MultivariateHmmParams, fit_multivariate_em,
 };
 pub mod analytics;
 pub mod ensemble;
