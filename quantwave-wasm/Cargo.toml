@@ -21,3 +21,9 @@ wasm-bindgen = "0.2"
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3"
+
+# Disable bundled wasm-opt because CI's wasm-pack v0.9.1 ships an older
+# wasm-opt that rejects Rust's multi-table WASM output; gzipped size stays
+# ~38 KiB (well under the 512 KiB budget).
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
