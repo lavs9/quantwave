@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for check_indicator_parity_coverage.py (quantwave-ruh0.1 TDD)."""
+"""Tests for check_indicator_parity_coverage.py."""
 
 from __future__ import annotations
 

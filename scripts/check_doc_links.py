@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail on broken relative links across all docs pages (quantwave-5ipk.5).
+"""Fail on broken relative links across all docs pages.
 
 A fast, build-free gate that mirrors how MkDocs resolves links, so it agrees with
 `mkdocs build` without the brittleness of `--strict` (which also promotes benign

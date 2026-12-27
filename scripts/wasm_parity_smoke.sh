@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WASM == quantwave-core parity smoke test for the playground indicators (quantwave-stb8).
+# WASM == quantwave-core parity smoke test for the playground indicators.
 # Builds the node wasm target, dumps a native core fixture, and compares bit-for-bit in node.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

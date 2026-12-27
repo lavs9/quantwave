@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harvest TA-Lib parity-tested indicator slugs from Rust proptest files (quantwave-5ipk.7)."""
+"""Harvest TA-Lib parity-tested indicator slugs from Rust proptest files."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ TEST_FN_RE = re.compile(r"fn\s+test_([a-z0-9_]+)_parity")
 # parity tests, so they are not discovered by the parity-test harvest above. Without
 # these the classic `quantwave.talib` surface would be missing RSI/MACD/SMA/... The
 # `quantwave.talib` wrapper binds only the subset actually present as `.ta` methods,
-# so listing a name here that isn't implemented is harmless. (quantwave-yp9a)
+# so listing a name here that isn't implemented is harmless.
 CORE_TALIB_SLUGS = {
     "rsi", "macd", "sma", "ema", "wma", "dema", "tema", "trima", "kama", "mama",
     "t3", "bbands", "atr", "natr", "trange", "adx", "stoch", "obv", "ad", "avgprice",

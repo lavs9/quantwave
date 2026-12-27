@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce Keep a Changelog 1.1 structure on docs/changelog.md (quantwave-zr74.3).
+"""Enforce Keep a Changelog 1.1 structure on docs/changelog.md.
 
 Validates:
   - An `## [Unreleased]` section exists as the very first version heading.

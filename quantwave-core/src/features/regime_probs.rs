@@ -6,7 +6,7 @@
 //! This is a thin wrapper; richer soft outputs (HMM forward probs, GMM responsibilities)
 //! can be wired here later when the regimes module exposes them cleanly.
 //!
-//! Source: regimes/mod.rs (MarketRegime) + quantwave-4ub research notes (regime probs as meta-features).
+//! Source: regimes/mod.rs (MarketRegime) (regime probs as meta-features).
 
 use crate::regimes::MarketRegime;
 use crate::regimes::hmm::HMM;

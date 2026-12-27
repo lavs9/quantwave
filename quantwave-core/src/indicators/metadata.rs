@@ -1,6 +1,6 @@
 //! Indicator metadata definition.
 //!
-//! IMPORTANT PROCESS RULE (see AGENTS.md + task quantwave-i9dn):
+//! IMPORTANT PROCESS RULE (see AGENTS.md):
 //! When adding a new indicator or making significant changes to an existing one,
 //! you MUST also create/update its corresponding `XXX_METADATA` constant in the
 //! same session, before landing the plane / doing the final git push.
@@ -9,7 +9,7 @@
 //! - Documentation generation (mkdocs)
 //! - Python package DX features
 //!
-//! Python metadata is codegen'd from this registry (quantwave-iqq7):
+//! Python metadata is codegen'd from this registry:
 //!   python scripts/regenerate_metadata_registry.py
 //!   python scripts/generate_indicator_metadata.py
 

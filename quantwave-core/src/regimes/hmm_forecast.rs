@@ -320,7 +320,7 @@ fn mixture_cdf(x: f64, probs: &[f64], params: &GaussianHmmParams) -> f64 {
         .sum()
 }
 
-// --- IndicatorMetadata (quantwave-i9dn) ---
+// --- IndicatorMetadata ---
 
 use crate::indicators::metadata::{IndicatorMetadata, ParamDef};
 

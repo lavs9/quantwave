@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for check_core_safety.py (quantwave-ruh0.3 TDD)."""
+"""Tests for check_core_safety.py."""
 
 from __future__ import annotations
 

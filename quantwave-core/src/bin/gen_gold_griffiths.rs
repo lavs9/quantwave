@@ -1,4 +1,4 @@
-//! Regenerate griffiths_spectrum gold fixture (quantwave-5ipk.8).
+//! Regenerate griffiths_spectrum gold fixture.
 //!
 //! Run: `cargo run -p quantwave-core --bin gen_gold_griffiths`
 

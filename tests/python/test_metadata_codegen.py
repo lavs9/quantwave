@@ -1,4 +1,4 @@
-"""Tests for Rust -> Python metadata codegen (quantwave-iqq7)."""
+"""Tests for Rust -> Python metadata codegen."""
 
 import pytest
 
@@ -26,7 +26,7 @@ def test_sr_monitor_from_overlay():
 
 
 # Slugs where the real PyO3 streaming-class constructor's param names/arity
-# diverge from the Rust IndicatorMetadata registry's `params` list (quantwave-lt3t
+# diverge from the Rust IndicatorMetadata registry's `params` list
 # item #2). scripts/metadata_overlay.json corrects `optional_params` for these via
 # `optional_params_replace: true`; this test is the tripwire that catches any
 # future regression (e.g. someone editing the overlay and re-introducing the old,

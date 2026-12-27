@@ -1,4 +1,4 @@
-"""TA-Lib name map coverage (quantwave-5ipk.7)."""
+"""TA-Lib name map coverage."""
 
 from __future__ import annotations
 

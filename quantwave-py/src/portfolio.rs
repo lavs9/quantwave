@@ -1,6 +1,6 @@
 //! PyO3 bindings for `quantwave_core::portfolio`.
 //!
-//! Rust/nalgebra port (quantwave-a465) of the numpy v1 shipped at
+//! Rust/nalgebra port of the numpy v1 shipped at
 //! `quantwave/portfolio.py` (p2k0.5, PR #21). Exposed as `quantwave._portfolio`,
 //! following the same "native submodule alongside the pure-Python surface"
 //! pattern used by `quantwave._backtest` / `quantwave._patterns`. The

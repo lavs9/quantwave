@@ -1,4 +1,4 @@
-"""Tests for streaming readiness API (quantwave-h6xe)."""
+"""Tests for streaming readiness API."""
 
 import quantwave as qw
 
@@ -24,7 +24,7 @@ def test_wrap_streaming_by_name():
 
 
 # ---------------------------------------------------------------------------
-# streaming_class(..., track_readiness=True) — quantwave-1jqv Part 2.
+# streaming_class(..., track_readiness=True).
 #
 # Design choice: the zero-arg / positional call keeps returning the exact
 # same raw PyO3 class as before (verified below), so existing callers and any

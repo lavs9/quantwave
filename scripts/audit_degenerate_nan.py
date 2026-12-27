@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Phase 0 degenerate-input NaN/Inf audit for quantwave streaming indicators.
-See br issue quantwave-1jqv (Phase 0 design) for full context.
+Phase 0 degenerate-NaN audit script.
 
 READ-ONLY AUDIT TOOL. Does not modify any indicator source. Produces
 docs/generated/degenerate_nan_audit.json.

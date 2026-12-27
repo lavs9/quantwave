@@ -1,4 +1,4 @@
-//! Performance analytics computed from [`BacktestResult`] (quantwave-cr6v.1).
+//! Performance analytics computed from [`BacktestResult`].
 //!
 //! Clean-room implementation — concepts aligned with industry practice, no
 //! copied third-party code.
@@ -15,7 +15,7 @@
 //! - **Win rate / profit factor / avg trade PnL**: aggregated from trade blotter
 //!   `pnl_net` column (clean-room).
 //!
-//! ## Undefined-ratio convention (quantwave-s3iu, extended in quantwave-gz7d)
+//! ## Undefined-ratio convention
 //! Every ratio in this module returns `f64::NAN` — not `f64::INFINITY`, and not
 //! `0.0` — when its denominator is empty or vanishes while the numerator does
 //! not. An empty denominator means the ratio is undefined, not unboundedly good.
@@ -39,7 +39,7 @@
 //! the additive warning surface — `.metrics()` itself is a frozen 10-key contract
 //! and never gains keys.
 //!
-//! ## Formula sources (v2 — additive, quantwave-b5gr)
+//! ## Formula sources (v2 — additive)
 //! - **Calmar ratio**: `CAGR / max_drawdown_pct` — standard return-over-pain
 //!   ratio ([Investopedia — Calmar Ratio](https://www.investopedia.com/terms/c/calmarratio.asp)).
 //! - **VaR / CVaR (95%)**: historical simulation on per-bar returns — the 5th
@@ -57,7 +57,7 @@ use crate::BacktestResult;
 
 /// Minimum number of closed trades before the ratio-style metrics
 /// (`sharpe_ratio`, `sortino_ratio`, `profit_factor`, `win_rate`) carry enough
-/// statistical weight to be worth reading (quantwave-s3iu).
+/// statistical weight to be worth reading.
 ///
 /// 30 is the conventional "small sample" cutoff. Below it a single lucky trade
 /// dominates every ratio — a one-trade run can print a Sharpe near 8 off $2 of
@@ -66,7 +66,7 @@ use crate::BacktestResult;
 pub const MIN_TRADES_FOR_RELIABLE_RATIOS: usize = 30;
 
 /// Additive, opt-in trustworthiness report for a [`PerformanceMetrics`] bundle
-/// (quantwave-s3iu).
+///.
 ///
 /// This is deliberately **not** part of `.metrics()` — that surface is a stable
 /// 10-key contract. Reach for it via [`PerformanceMetrics::diagnostics`] (Rust)
@@ -113,12 +113,12 @@ pub struct PerformanceMetrics {
     pub final_equity: f64,
     pub avg_trade_pnl: f64,
 
-    // --- Additive (quantwave-b5gr) — new optional/extra fields only.
+    // --- Additive — new optional/extra fields only.
     // Not part of `column_names()`/`values()`/`row_iter()` so existing sweep,
     // walk-forward, and Python `.metrics()` contracts are unaffected.
     /// `CAGR / max_drawdown_pct` (0.0 when drawdown is ~0 with non-positive CAGR;
     /// `f64::NAN` — undefined — when drawdown is ~0 with positive CAGR,
-    /// quantwave-gz7d).
+    /// when the denominator is zero).
     pub calmar_ratio: f64,
     /// Historical 95% Value-at-Risk on per-bar returns, positive fraction (loss magnitude).
     pub var_95: f64,
@@ -130,7 +130,7 @@ pub struct PerformanceMetrics {
     pub benchmark: Option<BenchmarkMetrics>,
 }
 
-/// Benchmark-relative analytics (quantwave-b5gr): alpha, beta, and cumulative
+/// Benchmark-relative analytics: alpha, beta, and cumulative
 /// return comparison against a supplied benchmark return series.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BenchmarkMetrics {
@@ -185,7 +185,7 @@ impl PerformanceMetrics {
     }
 
     /// Bit-identical comparison of the 10 contract metrics that treats `NaN` as
-    /// equal to `NaN` (quantwave-s3iu).
+    /// equal to `NaN`.
     ///
     /// `sortino_ratio` and `profit_factor` are `NaN` when undefined, and the
     /// derived [`PartialEq`] follows IEEE-754 — so two bundles computed from the
@@ -198,7 +198,7 @@ impl PerformanceMetrics {
             .all(|(a, b)| a == b || (a.is_nan() && b.is_nan()))
     }
 
-    /// Trustworthiness diagnostics for this metrics bundle (quantwave-s3iu).
+    /// Trustworthiness diagnostics for this metrics bundle.
     ///
     /// Additive surface — computing it never changes `.metrics()`, which stays a
     /// stable 10-key contract. Flags two things:
@@ -476,7 +476,7 @@ fn aggregate_trade_stats(pnls: &[f64]) -> (f64, f64, f64) {
 ///
 /// With **no losing trades** the denominator is empty and the ratio is
 /// mathematically undefined, so this returns `f64::NAN` rather than
-/// `f64::INFINITY` (quantwave-s3iu). `inf` reads like a measurement — an
+/// `f64::INFINITY`. `inf` reads like a measurement — an
 /// unboundedly good strategy — when the honest answer is that one winning trade
 /// and zero losers tells you nothing. `NaN` propagates and compares as
 /// "unknown", which is the truth. Callers must test with `.is_nan()`, not `==`.
@@ -558,8 +558,8 @@ const TRADING_DAYS_PER_YEAR: f64 = 252.0;
 ///
 /// `max_drawdown_pct` is a positive fraction (0.0 = no drawdown). With **no
 /// drawdown** the denominator is empty and the ratio is undefined, so a positive
-/// CAGR yields `f64::NAN` rather than `f64::INFINITY` (quantwave-gz7d, extending
-/// the quantwave-s3iu convention to the extended metrics). A run that never drew
+/// CAGR yields `f64::NAN` rather than `f64::INFINITY` (extending
+/// the undefined-ratio convention to the extended metrics). A run that never drew
 /// down has not demonstrated infinite return-per-unit-of-pain — it has produced
 /// no pain sample to divide by, which is usually a short or degenerate run.
 /// Callers must test with `.is_nan()`, not `==`.
@@ -601,7 +601,7 @@ fn compute_var_cvar(returns: &[f64], confidence: f64) -> (f64, f64) {
     (var_95, cvar_95)
 }
 
-/// Benchmark-relative alpha/beta/cumulative-return analytics (quantwave-b5gr).
+/// Benchmark-relative alpha/beta/cumulative-return analytics.
 ///
 /// `strategy_returns` and `benchmark_returns` are per-bar simple returns, aligned
 /// by index (truncated to the shorter of the two). Returns `None` if either series
@@ -650,7 +650,7 @@ fn compute_benchmark_metrics(
 /// Sharpe ratio: √252 × mean(returns) / std(returns), risk-free = 0.
 ///
 /// When the return series has **zero dispersion** the denominator vanishes. Two
-/// different situations hide behind that (quantwave-gz7d):
+/// different situations hide behind that:
 ///
 /// - mean is also ~0 — the equity curve is flat, nothing happened. `0.0`, the
 ///   no-activity convention used throughout this module.
@@ -689,7 +689,7 @@ fn compute_sharpe(returns: &[f64]) -> f64 {
 ///
 /// When there are **no negative returns** (or the downside deviation rounds to
 /// zero) the denominator is empty and the ratio is undefined, so this returns
-/// `f64::NAN` rather than `f64::INFINITY` (quantwave-s3iu). A run with no losing
+/// `f64::NAN` rather than `f64::INFINITY`. A run with no losing
 /// bar has not demonstrated infinite risk-adjusted return — it has produced no
 /// downside sample to divide by. Callers must test with `.is_nan()`, not `==`.
 ///
@@ -805,7 +805,7 @@ mod additive_metrics_tests {
         assert!((compute_calmar(0.20, 0.10) - 2.0).abs() < 1e-12);
     }
 
-    /// quantwave-gz7d: zero drawdown is an empty denominator, so Calmar is
+    /// zero drawdown is an empty denominator, so Calmar is
     /// undefined (`NaN`) — not `inf`, which reads as an unboundedly good result
     /// and can win a `v > best_val` optimizer comparison.
     #[test]
@@ -870,7 +870,7 @@ mod additive_metrics_tests {
     }
 }
 
-/// Undefined-ratio (`NaN`, not `inf`) and thin-sample diagnostics (quantwave-s3iu).
+/// Undefined-ratio (`NaN`, not `inf`) and thin-sample diagnostics.
 #[cfg(test)]
 mod undefined_ratio_and_diagnostics_tests {
     use super::*;
@@ -975,7 +975,7 @@ mod undefined_ratio_and_diagnostics_tests {
         );
     }
 
-    /// The reproduction from quantwave-s3iu: one winning trade, no losers.
+    /// Reproduction: one winning trade, no losers.
     /// Every ratio must now announce itself as undefined or thin, not stellar.
     #[test]
     fn single_winning_trade_reports_nan_ratios_and_a_thin_sample_warning() {
@@ -993,7 +993,7 @@ mod undefined_ratio_and_diagnostics_tests {
         assert_eq!(d.warnings.len(), 2, "warnings = {:?}", d.warnings);
     }
 
-    /// quantwave-gz7d: calmar joined the NaN convention. Zero drawdown with a
+    /// calmar joined the NaN convention. Zero drawdown with a
     /// positive CAGR is an empty denominator, exactly like "no losing trades".
     #[test]
     fn calmar_is_nan_when_there_is_no_drawdown() {
@@ -1013,7 +1013,7 @@ mod undefined_ratio_and_diagnostics_tests {
         assert!((compute_calmar(0.20, 0.10) - 2.0).abs() < 1e-12);
     }
 
-    /// quantwave-gz7d: a perfectly constant non-zero return series has zero
+    /// a perfectly constant non-zero return series has zero
     /// dispersion, so Sharpe is `x/0` — undefined, not the `0.0` it used to
     /// report (which reads as a *bad* Sharpe for a run with no measurable risk).
     #[test]
@@ -1035,7 +1035,7 @@ mod undefined_ratio_and_diagnostics_tests {
         assert!(compute_sharpe(&[0.01, -0.02, 0.015, -0.005]).is_finite());
     }
 
-    /// The quantwave-gz7d reproduction: one condition ("the denominator is
+    /// Reproduction: one condition ("the denominator is
     /// empty"), one answer across the whole bundle. Before the fix this run
     /// reported NaN for sortino/profit_factor and `inf` for calmar.
     #[test]

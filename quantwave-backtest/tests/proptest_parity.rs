@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Proptest batch↔streaming parity for core engine (quantwave-qzpi.13).
+//! Proptest batch↔streaming parity for core engine.
 //!
 //! `cargo nextest run -p quantwave-backtest proptest_parity`
 

@@ -18,7 +18,7 @@ pub struct GapMomentum {
     total_dn_gaps: f64,
     /// Non-zero gaps currently in the window. When a count hits 0 the matching
     /// running total is reset to exactly 0.0, so add/subtract round-off can
-    /// never leave a residue (quantwave-nkwp: flat bars after movement gave
+    /// never leave a residue (flat bars after movement gave
     /// `100 * residue / residue` instead of the formula's `DnGaps = 0 -> 1`).
     nonzero_up: usize,
     nonzero_dn: usize,
@@ -178,7 +178,7 @@ mod tests {
             .collect()
     }
 
-    /// quantwave-nkwp: all-flat input has no gaps, so GapRatio is exactly 1.
+    /// all-flat input has no gaps, so GapRatio is exactly 1.
     #[test]
     fn test_gap_momentum_flat_input_is_one() {
         let mut gm = GapMomentum::new(20, 10);
@@ -187,7 +187,7 @@ mod tests {
         }
     }
 
-    /// quantwave-nkwp: once every gap has left the window after movement,
+    /// once every gap has left the window after movement,
     /// DnGaps is exactly 0 and GapRatio must be exactly 1, not
     /// `100 * residue / residue` from running-sum cancellation.
     #[test]

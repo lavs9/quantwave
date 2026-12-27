@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn test_mama_single_injected_nan_does_not_panic() {
-        // Reproduces quantwave-j3e1: a single NaN mid-series used to poison
+        // Regression: a single NaN mid-series used to poison
         // self.period_prev, which later caused `.clamp(min, max)` to panic
         // once min/max both became NaN.
         let mut mama = MAMA::new(0.5, 0.05);

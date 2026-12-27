@@ -1,4 +1,4 @@
-"""Harmonic pattern detection (quantwave-p2k0.9, slice 4).
+"""Harmonic pattern detection (slice 4).
 
 Patterns and their Fibonacci-ratio definitions are the work of Scott M. Carney
 (Harmonic Trading Vols. 1-2 / HarmonicTrader.com); see qw.patterns for attribution.

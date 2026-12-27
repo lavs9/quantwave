@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 ///   lower-highs (bearish).
 /// - Confirmed Break of Structure (BOS) flips (LH after bullish bias, HL after bearish bias)
 ///   only emitted after bias is established (prevents noise flips). Matches "confirmed after bias" rule.
-/// - Rich struct output designed for backtester (quantwave-gwx), rich PA events (bmkn),
+/// - Rich struct output designed for backtester, rich PA events (bmkn),
 ///   confluence (8aht), geometric patterns (ej8b), and S/R interaction monitoring (fb17 + sr_monitor.rs).
 ///
 /// Improvements over raw MQL5 port for QuantWave:
@@ -142,7 +142,7 @@ impl MarketStructureState {
 /// Design goals (directly from MQL5 lynnchris series lesson in Parts 69-70 + 67):
 /// - Separate visualization / drawing completely from signal output (original MQ5 mixed
 ///   ObjectCreate arrows/rects/labels + globals everywhere; our Rust structs + events are primary).
-/// - Every event carries rich metadata consumable by quantwave-gwx / 06sz backtester
+/// - Every event carries rich metadata consumable by the backtester
 ///   (for position sizing by pole/height_atr, filtering, attribution) and ML (4ps confluence,
 ///   regime_at_event, feature_values_at_event).
 /// - Sparse events → easy to explode/filter in Polars or collect into event log DF.
@@ -153,7 +153,7 @@ impl MarketStructureState {
 /// - MQL5 Part 21: <https://www.mql5.com/en/articles/17891> (Flip_Detector.mq5) — foundation swings + confirmed BOS only after bias.
 /// - Part 66: <https://www.mql5.com/en/articles/22194> (HS_Indicator.mq5) — Pattern {height, score, signalBar, ...} + ComputePatternScore.
 /// - Part 69: <https://www.mql5.com/en/articles/22503> (Flag_Pattern_Detector.mq5) — ActiveFlag/DrawnFlag {poleLength, pullbacks, pushes, retrace, ...} + RecordDrawnFlag / DoAlert.
-/// - Closed research: quantwave-wtz (catalog), quantwave-bfg (H&S), quantwave-r46a (Flags), quantwave-iuzv (market_structure impl).
+/// - Related modules: geometric patterns (H&S, Flags) and market_structure.
 /// - Cross: cu03 epic, 06sz (rich backtester signals).
 ///
 /// Use `extract_pa_events` adapter (or the From-style constructors) to obtain `Vec<PAEvent>`.

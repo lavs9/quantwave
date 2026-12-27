@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce zero-unsafe / zero-panic in quantwave-core production sources (quantwave-ruh0.3)."""
+"""Enforce zero-unsafe / zero-panic in quantwave-core production sources."""
 
 from __future__ import annotations
 

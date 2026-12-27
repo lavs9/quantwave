@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail CI if API registry / .pyi stubs drift from codegen (quantwave-5ipk.3)."""
+"""Fail CI if API registry / .pyi stubs drift from codegen."""
 
 from __future__ import annotations
 

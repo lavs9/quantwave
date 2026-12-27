@@ -285,7 +285,7 @@
     "required_params": [
       "swing_strength"
     ],
-    "_note": "These 12 flat names match both the .ta()/LazyFrame batch API (quantwave-py/src/plugins/custom_6.rs::market_structure_output) and the streaming class (MarketStructureStateResult in quantwave-py/src/indicators.rs, resolved in quantwave-ihji). MarketStructureStateResult exposes all 12 flat fields alongside the rich nested sub-objects (last_swing_high, last_swing_low, current_flip). Verified by tests/python/test_abstract_api.py and tests/python/test_market_structure_parity.py."
+    "_note": "These 12 flat names match both the .ta()/LazyFrame batch API (quantwave-py/src/plugins/custom_6.rs::market_structure_output) and the streaming class (MarketStructureStateResult in quantwave-py/src/indicators.rs). MarketStructureStateResult exposes all 12 flat fields alongside the rich nested sub-objects (last_swing_high, last_swing_low, current_flip). Verified by tests/python/test_abstract_api.py and tests/python/test_market_structure_parity.py."
   },
   "mesa_stochastic": {
     "optional_params": {

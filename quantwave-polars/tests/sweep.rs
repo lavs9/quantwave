@@ -1,4 +1,4 @@
-//! Polars `.bt.sweep` integration tests (quantwave-cr6v.12).
+//! Polars `.bt.sweep` integration tests.
 //!
 //! `cargo nextest run -p quantwave-polars sweep`
 #![allow(clippy::unwrap_used, clippy::expect_used)]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release-time changelog automation (quantwave-zr74.3).
+"""Release-time changelog automation.
 
 Two modes:
 

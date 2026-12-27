@@ -1,4 +1,4 @@
-//! Cross-sectional factor panel backtest (quantwave-cr6v.15 / quantwave-6ypp).
+//! Cross-sectional factor panel backtest.
 //!
 //! sigc-inspired rank → long/short exposure assignment on universe panels.
 //! Clean-room: no sigc runtime dependency.

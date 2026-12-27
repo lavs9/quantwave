@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate explicit Python API registry and .pyi stubs (quantwave-5ipk.3)."""
+"""Generate explicit Python API registry and .pyi stubs."""
 
 from __future__ import annotations
 

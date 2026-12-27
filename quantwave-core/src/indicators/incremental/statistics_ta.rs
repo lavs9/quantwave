@@ -5,7 +5,7 @@ use crate::traits::Next;
 use crate::utils::RingBuffer;
 
 /// Fixed-length sliding window with a numerically stable variance accumulator
-/// (see [`RollingVariance`] — quantwave-qkft).
+/// (see [`RollingVariance`]).
 #[derive(Debug, Clone)]
 struct RollingWindow {
     acc: RollingVariance,
@@ -79,7 +79,7 @@ impl Next<f64> for TaVAR {
         }
         // NOTE: `nbdev` is deliberately unused here — TA-Lib's VAR ignores it
         // too, and the batch oracle agrees. Behaviour preserved from before the
-        // quantwave-qkft accumulator swap.
+        // Use numerically stable RollingVariance accumulator.
         self.inner.acc.variance()
     }
 }
@@ -505,9 +505,9 @@ mod tests {
     };
     use proptest::prelude::*;
 
-    // ---- quantwave-qkft: numerical stability of the stddev accumulator ------
+    // ---- numerical stability of the stddev accumulator ---------------------
 
-    /// The failing case from quantwave-qkft: on log-price the one-pass
+    /// Regression case: on log-price the one-pass
     /// `E[X²] - E[X]²` form disagreed with a two-pass reference by ~1e-6
     /// relative, blowing a strict 1e-7 parity gate. TaSTDDEV must now clear it
     /// by orders of magnitude.

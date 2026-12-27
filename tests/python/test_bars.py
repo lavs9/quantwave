@@ -1,4 +1,4 @@
-"""Alternative bar construction — Renko / range bars / Kagi (quantwave-p2k0.9)."""
+"""Alternative bar construction — Renko / range bars / Kagi."""
 
 import polars as pl
 import pytest

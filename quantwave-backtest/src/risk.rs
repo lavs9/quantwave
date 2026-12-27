@@ -1,5 +1,5 @@
 //! Pluggable risk overlays applied to the per-bar *target exposure* before it
-//! reaches the fill logic (quantwave-pvmr).
+//! reaches the fill logic.
 //!
 //! Design constraint (the parity moat): every overlay here is a **pure
 //! function of price history up to and including the current completed

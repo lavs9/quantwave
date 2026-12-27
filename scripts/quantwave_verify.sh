@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# quantwave verify — one-shot quality gate (quantwave-072m)
+# quantwave verify — one-shot quality gate
 # Installed as pre-push hook via ./scripts/install-git-hooks.sh
 # Usage: ./scripts/quantwave_verify.sh [--skip-rust] [--skip-python] [--skip-metadata]
 # Cache: scripts/verify_cache.py (disable with VERIFY_NO_CACHE=1)

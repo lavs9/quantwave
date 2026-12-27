@@ -1,4 +1,4 @@
-//! Shared-capital portfolio simulation (quantwave-qzpi.6–10).
+//! Shared-capital portfolio simulation.
 //!
 //! Single cash pool across symbols; bar-by-bar processing at each timestamp.
 //! See `planning/SHARED_CAPITAL_PORTFOLIO_ADR.md`.
@@ -35,7 +35,7 @@ pub enum PortfolioAllocator {
 /// Decides, per bar, whether the shared-capital simulator re-evaluates
 /// target weights this bar (opening/closing/flipping positions per the
 /// current signals), or holds all existing positions unchanged and defers
-/// the decision to a later bar (quantwave-nbrx).
+/// the decision to a later bar.
 ///
 /// Stop-loss / take-profit / trailing exits (`StopConfig`) are a separate
 /// risk-management concern and are always evaluated regardless of this
@@ -115,7 +115,7 @@ struct SymbolBook {
 }
 
 /// How the magnitude of a raw signal is interpreted when sizing a new entry
-/// (quantwave-9wji.1). Threaded alongside `PortfolioAllocator` /
+///. Threaded alongside `PortfolioAllocator` /
 /// `RebalancePolicy` as a first-class `BacktestConfig` option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum SignalType {
@@ -129,7 +129,7 @@ pub enum SignalType {
     /// keeping the sum of active weights sane.
     ///
     /// Chosen as the enum's `#[default]` per the resolved project decision
-    /// (quantwave-9wji.1, 2026-09-08): correct-by-default, equity-fraction
+    /// (2026-09-08): correct-by-default, equity-fraction
     /// sizing that matches the independent-per-symbol convention used by
     /// zipline/backtrader/QuantConnect/vectorbt, over silently preserving
     /// the old share-count clamp. `TargetPct` (normalized across active
@@ -235,7 +235,7 @@ fn hypothetical_target_weight(
         .map(|k| desired_map[k].abs())
         .collect();
     // Mirrors `allocate_entry_units`'s per-`signal_type` budget math (same
-    // fix, quantwave-9wji.1) so hypothetical weights used for
+    // fix) so hypothetical weights used for
     // `Drift`/`Turnover` rebalance decisions never disagree with what
     // `allocate_entry_units` would actually execute.
     match signal_type {
@@ -353,7 +353,7 @@ fn mark_to_market_equity(
     // silently produced ULP-level nondeterminism in equity — and thus in
     // every equity-derived budget/metric — between two otherwise-identical
     // runs. Sort by symbol first so summation order is deterministic
-    // (surfaced by quantwave-9wji.1's new `SignalType::TargetPct`/`Weight`
+    // (surfaced by `SignalType::TargetPct`/`Weight`
     // paths, which read equity every entry instead of only the two
     // `PortfolioAllocator` cases that happened to avoid summing per-symbol
     // floats).
@@ -396,7 +396,7 @@ pub(crate) fn simulate_shared_capital(
     let mut trades: Vec<Trade> = Vec::new();
     let mut per_symbol_equity: HashMap<String, Vec<EquityPoint>> = HashMap::new();
     let mut portfolio_curve: Vec<EquityPoint> = Vec::with_capacity(groups.len());
-    // Rebalance-policy state (quantwave-nbrx): tracked across bars so the
+    // Rebalance-policy state: tracked across bars so the
     // decision is a deterministic function of data up to and including the
     // current bar, applied identically in the batch and streaming paths
     // (both funnel through this one function).
@@ -545,7 +545,7 @@ pub(crate) fn simulate_shared_capital(
 
         let eq = mark_to_market_equity(cash, &books, &prices);
 
-        // Rebalance-policy gate (quantwave-nbrx): a deterministic function of
+        // Rebalance-policy gate: a deterministic function of
         // data up to and including this bar, applied identically whether we
         // got here from the batch or the streaming caller — both call this
         // one `simulate_shared_capital`. When `false`, all signal-driven
@@ -875,7 +875,7 @@ where
     // Apply the execution delay per timestamp group, exactly as the batch path
     // does in `BacktestEngine::run_shared_capital_multi_symbol`. `simulate_shared_capital`
     // consumes already-delayed signals, so this shift is what keeps batch↔streaming
-    // parity under `ExecutionDelay::NextBar` (quantwave-zmjw — previously the
+    // parity under `ExecutionDelay::NextBar` (previously the
     // streaming path silently ignored the delay, which was invisible while
     // `SameBar` was the default).
     apply_group_execution_delay(&mut groups, delay);
@@ -905,7 +905,7 @@ where
 
 #[cfg(test)]
 mod rebalance_policy_tests {
-    //! Direct unit tests for `should_rebalance` (quantwave-nbrx): each
+    //! Direct unit tests for `should_rebalance`: each
     //! trigger checked against hand-crafted books/signals so the expected
     //! rebalance bars are known exactly, without needing to hand-derive
     //! multi-bar cash-flow arithmetic. Batch↔streaming parity and the
@@ -1175,7 +1175,7 @@ mod rebalance_policy_tests {
 #[cfg(test)]
 mod signal_type_tests {
     //! Direct unit tests for `allocate_entry_units` under each `SignalType`
-    //! (quantwave-9wji.1): `Shares` keeps the pre-fix clamp-to-literal-units
+    //!: `Shares` keeps the pre-fix clamp-to-literal-units
     //! behavior; `Weight` and `TargetPct` size off equity with no clamp.
     use super::*;
     use approx::assert_relative_eq;

@@ -1,6 +1,6 @@
 //! Numerically stable O(1)-amortised rolling variance over a fixed window.
 //!
-//! # Why this exists (quantwave-qkft)
+//! # Why this exists
 //!
 //! The obvious sliding-window variance keeps `Σx` and `Σx²` and evaluates
 //! `E[X²] - E[X]²`. That is O(1) per bar but catastrophically cancels when the

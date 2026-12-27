@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WASM full engineering verification (quantwave-hwxa):
+# WASM full engineering verification:
 #   1. Build npm (bundler) and Node.js WASM packages via wasm-pack
 #   2. Enforce gzipped .wasm bundle size budget (<= 512 KiB, well under 1.5 MiB)
 #   3. Run wasm-pack test --node

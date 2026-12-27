@@ -1,4 +1,4 @@
-"""TDD vertical slices for quantwave.backtest (quantwave-cr6v.4)."""
+"""TDD vertical slices for quantwave.backtest."""
 
 import pytest
 
@@ -46,7 +46,7 @@ def _single_trade_df():
 
 
 def test_backtest_engine_run_single_trade():
-    # quantwave-zmjw: this asserts the trade is a *winner*, which on this
+    # this asserts the trade is a *winner*, which on this
     # rise-then-fall series only holds for a same-bar fill. The default is now
     # next_bar, so pin same_bar to keep the test's original intent.
     engine = BacktestEngine(
@@ -115,7 +115,7 @@ def test_backtest_with_report():
     )
 
 
-# --- quantwave-cr6v.5: Polars LazyFrame `.bt` namespace ---
+# --- Polars LazyFrame `.bt` namespace ---
 
 
 def test_bt_namespace_exists():
@@ -249,7 +249,7 @@ def test_bt_backtest_take_profit_exits():
         commission_bps=0.0,
         slippage_bps=0.0,
         take_profit_pct=0.03,
-        # quantwave-zmjw: exact T+0 exit price; default is now next_bar.
+        # exact T+0 exit price; default is now next_bar.
         execution_delay="same_bar",
     )
     assert result.trades.height == 1
@@ -268,7 +268,7 @@ def test_bt_backtest_trailing_stop_ratchets():
         commission_bps=0.0,
         slippage_bps=0.0,
         trailing_stop_pct=0.05,
-        # quantwave-zmjw: exact T+0 exit price; default is now next_bar.
+        # exact T+0 exit price; default is now next_bar.
         execution_delay="same_bar",
     )
     assert result.trades.height == 1
@@ -288,7 +288,7 @@ def test_bt_backtest_struct_signal_exposure():
             ],
         }
     )
-    # quantwave-zmjw: exact T+0 PnL; default is now next_bar.
+    # exact T+0 PnL; default is now next_bar.
     result = df.lazy().bt.backtest(
         commission_bps=0.0, slippage_bps=0.0, execution_delay="same_bar"
     )
@@ -322,7 +322,7 @@ def test_bt_backtest_short_pnl_on_decline():
             "signal": [0.0, -1.0, -1.0, 0.0, 0.0],
         }
     )
-    # quantwave-zmjw: exact T+0 PnL; default is now next_bar.
+    # exact T+0 PnL; default is now next_bar.
     result = df.lazy().bt.backtest(
         commission_bps=0.0, slippage_bps=0.0, execution_delay="same_bar"
     )
@@ -345,7 +345,7 @@ def test_bt_backtest_long_short_flip():
 
 
 def test_bt_backtest_default_execution_delay_is_next_bar():
-    """quantwave-zmjw: an unspecified execution_delay must fill at the NEXT bar.
+    """an unspecified execution_delay must fill at the NEXT bar.
 
     The signal first fires on bar 1 (close 101.0). A same-bar fill would use
     information that only exists at the instant bar 1 closes, which is
@@ -370,7 +370,7 @@ def test_bt_backtest_default_execution_delay_is_next_bar():
 
 
 def test_backtest_config_default_execution_delay_is_next_bar():
-    """quantwave-zmjw: the pyo3 ``BacktestConfig`` signature default must be next_bar.
+    """the pyo3 ``BacktestConfig`` signature default must be next_bar.
 
     The ``.bt`` surface always forwards ``execution_delay`` explicitly, so it
     cannot catch a regression in the Rust-side signature default. Construct
@@ -440,7 +440,7 @@ def test_bt_backtest_multi_symbol_smoke():
     assert result.stats()["num_symbols"] == pytest.approx(2.0)
 
 
-# --- quantwave-cr6v.12: param sweep helper ---
+# --- param sweep helper ---
 
 
 def _sweep_base_df():
@@ -509,7 +509,7 @@ def test_bt_sweep_metrics_columns_complete():
     assert expected_metrics.issubset(set(sweep_df.columns))
 
 
-# --- quantwave-cr6v.14–16: P2 walk-forward, cross-sectional, live bridge ---
+# --- P2 walk-forward, cross-sectional, live bridge ---
 
 
 def test_bt_walk_forward_returns_folds():
@@ -656,7 +656,7 @@ def test_bt_walk_forward_optimize_python():
 
 def test_bt_walk_forward_optimize_tpe_python():
     # Same scenario as test_bt_walk_forward_optimize_python, but exercising the
-    # optional Bayesian (TPE) in-fold optimizer via optimizer="tpe" (quantwave-lzzq).
+    # optional Bayesian (TPE) in-fold optimizer via optimizer="tpe".
     def build_fn(lf, params):
         p = params["thresh"]
         return lf.with_columns(

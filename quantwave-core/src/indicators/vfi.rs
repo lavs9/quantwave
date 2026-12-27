@@ -169,7 +169,7 @@ mod tests {
         }
     }
 
-    /// quantwave-qkft blast radius: VFI feeds log-returns through
+    /// Stability regression: VFI feeds log-returns through
     /// `StandardDeviation`. After swapping in the stable accumulator, batch and
     /// chunked-streaming must remain bit-identical.
     #[test]

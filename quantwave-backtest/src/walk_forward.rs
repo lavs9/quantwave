@@ -1,4 +1,4 @@
-//! Walk-forward out-of-sample validation (quantwave-cr6v.14 / quantwave-xibc).
+//! Walk-forward out-of-sample validation.
 //!
 //! Clean-room rolling OOS folds on pre-computed signals (RaptorBT / Zorro WFO pattern).
 //! v1: no in-fold parameter optimization — each fold backtests the OOS window only.
@@ -264,7 +264,7 @@ fn normalized_param_points(
 /// Pick the argmax of an in-fold objective column, skipping nulls and any value
 /// that is not a usable measurement.
 ///
-/// The selection is deliberately **NaN-safe** (quantwave-s3iu / quantwave-gz7d).
+/// The selection is deliberately **NaN-safe**.
 /// Ratio metrics report `f64::NAN` when their denominator is empty — no losing
 /// trades, no downside deviation, no drawdown. `NaN > best_val` is always false
 /// and `NaN.is_finite()` is false, so an undefined variant can never be selected;
@@ -899,7 +899,7 @@ mod tests {
         assert!(err.contains("not_a_real_metric"));
     }
 
-    // --- In-fold objective selection is NaN-safe (quantwave-s3iu / quantwave-gz7d) ---
+    // --- In-fold objective selection is NaN-safe ---
 
     #[test]
     fn objective_selection_picks_the_finite_maximum() {

@@ -1,4 +1,4 @@
-//! Shared stop-loss / take-profit / trailing evaluation (quantwave-m8z5).
+//! Shared stop-loss / take-profit / trailing evaluation.
 //!
 //! Supports close-only (legacy) and OHLC touched-exit modes.
 //! Sources: polars-backtest `touched_exit`, RaptorBT stop semantics (clean-room).

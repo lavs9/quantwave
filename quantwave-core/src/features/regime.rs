@@ -6,7 +6,7 @@
 //! This will be expanded when full regime probability outputs are exposed
 //! from the regimes module.
 //!
-//! Sources: regimes/mod.rs (MarketRegime enum), quantwave-4ub research notes.
+//! Sources: regimes/mod.rs (MarketRegime enum).
 
 use crate::regimes::MarketRegime;
 

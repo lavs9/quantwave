@@ -1,4 +1,4 @@
-//! Polars `.bt` backtest namespace (quantwave-cr6v.5).
+//! Polars `.bt` backtest namespace.
 //!
 //! Usage: `df.lazy().bt().backtest(BtOptions { signal_col: "exposure".into(), .. })`
 
@@ -49,7 +49,7 @@ impl Default for BtOptions {
             commission_bps: 5.0,
             slippage_bps: 2.0,
             initial_cash: 100_000.0,
-            // T+1 by default — no same-bar look-ahead (quantwave-zmjw).
+            // T+1 by default — no same-bar look-ahead.
             execution_delay: ExecutionDelay::default(),
             stop_loss_pct: None,
             take_profit_pct: None,
@@ -143,7 +143,7 @@ impl<'a> BtNamespace<'a> {
         run_cross_sectional_backtest(self.0.clone(), &cs, options.into_config())
     }
 
-    /// Walk-forward with in-fold parameter optimization (quantwave-dk61).
+    /// Walk-forward with in-fold parameter optimization.
     pub fn walk_forward_optimize(
         self,
         wf: WalkForwardConfig,
@@ -160,7 +160,7 @@ impl<'a> BtNamespace<'a> {
         )
     }
 
-    /// Trade PnL bootstrap Monte Carlo after backtest (quantwave-fsg3 / dk61).
+    /// Trade PnL bootstrap Monte Carlo after backtest.
     pub fn monte_carlo_trade_bootstrap(
         self,
         options: BtOptions,

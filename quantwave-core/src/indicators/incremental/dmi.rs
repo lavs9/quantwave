@@ -90,7 +90,7 @@ impl DmiCore {
 
         // Zero smoothed true range (e.g. a flat / limit-locked stretch):
         // +DI = -DI = 0 rather than undefined, so ADX seeding is never skipped
-        // (quantwave-ygg6).
+        //.
         let (pdi, mdi) = if self.sum_tr <= 0.0 {
             (0.0, 0.0)
         } else {
@@ -260,7 +260,7 @@ impl Next<(f64, f64, f64)> for ADX {
 
 /// Average Directional Movement Index Rating (ADXR).
 ///
-/// Convention (`quantwave-5zoj`): averages current ADX with ADX from `period - 1`
+/// Convention: averages current ADX with ADX from `period - 1`
 /// bars back (`(ADX[i] + ADX[i + 1 - period]) / 2.0`), matching TA-Lib / Wilder
 /// smoothing parity rather than LuxAlgo's `period`-bar lag.
 #[derive(Debug, Clone)]

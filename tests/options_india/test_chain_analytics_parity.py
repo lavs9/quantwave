@@ -1,4 +1,4 @@
-"""Parity: vectorized chain-analytics wrappers vs scalar core FFI (quantwave-5ipk.6).
+"""Parity: vectorized chain-analytics wrappers vs scalar core FFI.
 
 The Polars wrappers in ``quantwave.polars.options`` must reproduce the exact
 ``quantwave_core::options_india::chain_analytics`` / ``india`` results. Per-strike

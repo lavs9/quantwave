@@ -2,7 +2,7 @@
 //!
 //! Real-time horizontal Support/Resistance level monitoring with interaction detection
 //! (Approach, Touch, Breakout, Reversal, Retest). Built directly on the shared
-//! Swing + MarketStructure foundation (Part 21 / quantwave-iuzv).
+//! Swing + MarketStructure foundation (Part 21).
 //!
 //! Sources (recorded verbatim per project rules):
 //! - Primary: <https://www.mql5.com/en/articles/21961>
@@ -13,15 +13,15 @@
 //!   ELineType + tolerance handling, side tracking, approached/touched/breakoutHappened/retest flags).
 //! - Foundation dependency: quantwave-core/src/indicators/market_structure.rs (iuzv, Part 21 Flip_Detector.mq5)
 //!   for SwingPoint + confirmed bias/flips used to auto-generate levels.
-//! - Design lessons (rich events first): closed quantwave-bfg (Part 66), quantwave-r46a (Part 69),
-//!   quantwave-wtz (MQL5 catalog), and live geometric_patterns.rs (ej8b) precedent:
+//! - Design lessons (rich events first): MQL5 Part 66 (H&S), Part 69 (Flags),
+//!   MQL5 catalog, and geometric_patterns.rs precedent:
 //!   "emit clean rich event structs with metadata first; visualization is secondary."
 //!   "Rich output structs are the primary deliverable (for backtester sizing, ML features, confluence)."
 //!
 //! QuantWave adaptations (no chart objects, streaming-first):
 //! - Supports BOTH auto-generated horizontal levels (promoted from confirmed SwingPoints in internal
 //!   MarketStructure, with de-duplication) AND user-provided levels (dynamic add/remove API for
-//!   backtester (quantwave-gwx) and notebook consumption).
+//!   backtester and notebook consumption).
 //! - Interaction detection faithful to Part 67 (tolerances, pre-touch side for reversal, breakout
 //!   direction, retest after breakout flag reset).
 //! - Primary output: rich `SRInteraction` events (Vec per step) + passthrough `MarketStructureState`.
@@ -32,7 +32,7 @@
 //! - Proposes `SRInteraction` + `SRInteractionType` + `LevelSource` (and `SRMonitorOutput`).
 //! - Shape chosen for consistency with `FlipEvent`, `FlagPattern`, `HsPattern` (bar, price, strength,
 //!   *_confirmed style metadata).
-//! - If/when quantwave-bmkn (in_progress) standardizes a common PA event envelope or adds
+//! - If a common PA event envelope is standardized or adds
 //!   regime_at_event / atr_at_event / confluence, this can be extended without breaking the
 //!   streaming contract. Noted in bead update.
 //!

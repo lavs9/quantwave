@@ -6,7 +6,7 @@
     clippy::field_reassign_with_default
 )]
 //! `RebalancePolicy` integration coverage for the shared-capital portfolio
-//! sim (quantwave-nbrx):
+//! sim:
 //!   - default (`None`) is byte-identical to pre-policy behavior, and
 //!     equivalent to an explicit "every bar" `Calendar` trigger.
 //!   - batch↔streaming parity holds when a policy is configured, since both
@@ -35,7 +35,7 @@ fn base_config() -> BacktestConfig {
         symbol_col: Some("symbol".to_string()),
         portfolio_mode: PortfolioMode::SharedCapital,
         portfolio_allocator: PortfolioAllocator::EqualWeight,
-        // Pin legacy shares-as-units semantics (quantwave-9wji.1 changed the
+        // Pin legacy shares-as-units semantics (the default changed from shares
         // config-level default to `TargetPct`); this file's assertions
         // compare runs against each other, not absolute quantities, but
         // pinning keeps behavior explicit and stable.
@@ -119,7 +119,7 @@ fn test_no_policy_is_byte_identical_to_explicit_every_bar_calendar() {
 fn test_no_policy_field_defaults_to_none() {
     // `BacktestConfig::default()` (and any config built with `..Default::default()`
     // without touching `rebalance_policy`) must resolve to `None`, so existing
-    // caller configs (pre-quantwave-nbrx) behave exactly as before.
+    // legacy caller configs behave exactly as before.
     assert_eq!(BacktestConfig::default().rebalance_policy, None);
 }
 

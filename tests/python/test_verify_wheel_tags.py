@@ -1,4 +1,4 @@
-"""Wheel tag verifier tests (quantwave-9gek.1)."""
+"""Wheel tag verifier tests."""
 
 from __future__ import annotations
 

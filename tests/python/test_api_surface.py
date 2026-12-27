@@ -1,4 +1,4 @@
-"""API surface registry + stub hygiene (quantwave-5ipk.3)."""
+"""API surface registry + stub hygiene."""
 
 from __future__ import annotations
 

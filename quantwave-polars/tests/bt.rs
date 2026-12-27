@@ -1,4 +1,4 @@
-//! Polars `.bt` namespace integration tests (quantwave-cr6v.5).
+//! Polars `.bt` namespace integration tests.
 //!
 //! `cargo nextest run -p quantwave-polars bt`
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -34,7 +34,7 @@ fn zero_cost_options(signal_col: &str) -> BtOptions {
     }
 }
 
-/// quantwave-zmjw: the `.bt` surface must inherit the honest T+1 default. A
+/// the `.bt` surface must inherit the honest T+1 default. A
 /// signal on bar 1 (close 101.0) fills at bar 2's close (102.5), never at 101.0.
 #[test]
 fn test_bt_default_execution_delay_is_next_bar() {
@@ -107,7 +107,7 @@ fn test_bt_backtest_custom_columns() {
 
 #[test]
 fn test_bt_backtest_with_report() {
-    // quantwave-zmjw: this asserts the report wiring on a *winning* trade, which
+    // this asserts the report wiring on a *winning* trade, which
     // on this rise-then-fall series only holds for a same-bar fill. The default is
     // now T+1, so pin SameBar to keep the test's original intent intact.
     let opts = BtOptions {

@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Multi-symbol long-format backtests (quantwave-cr6v.2).
+//! Multi-symbol long-format backtests.
 //!
 //! `cargo nextest run -p quantwave-backtest multi_symbol`
 

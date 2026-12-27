@@ -1,4 +1,4 @@
-"""Calculation-convention discovery surface (quantwave-xnaf / quantwave-l2n4).
+"""Calculation-convention discovery surface.
 
 Some indicator names do not determine their formula. These tests pin the
 convention notes to the numbers actually produced, and keep the Python table in
@@ -153,7 +153,7 @@ def test_polars_atr_plugin_and_talib_shim_are_wilder(ohlc):
         pl.col("close").ta.atr("high", "low", timeperiod=period).alias("v")
     )["v"][-1]
     # ta_atr now takes close in the receiver, matching its sibling above
-    # (quantwave-sww3); it previously required high in the receiver.
+    #; it previously required high in the receiver.
     wilder = df.select(
         pl.col("close").ta.ta_atr("high", "low", timeperiod=period).alias("v")
     )["v"][-1]

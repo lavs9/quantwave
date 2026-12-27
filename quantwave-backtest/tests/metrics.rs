@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Integration tests for `PerformanceMetrics` (quantwave-cr6v.1).
+//! Integration tests for `PerformanceMetrics`.
 //!
 //! Formula sources:
 //! - Drawdown follows StockCharts (positive fraction representing peak-to-trough decline).
@@ -80,7 +80,7 @@ fn make_two_trade_win_loss_result() -> quantwave_backtest::BacktestResult {
             slippage_bps: 0.0,
             initial_cash: 100_000.0,
         }),
-        // quantwave-zmjw: these tests assert exact T+0 fill prices; the engine
+        // these tests assert exact T+0 fill prices; the engine
         // default is now NextBar, so pin SameBar to preserve their original intent.
         execution_delay: ExecutionDelay::SameBar,
         signal_col: "signal".to_string(),
@@ -288,7 +288,7 @@ fn test_backtest_with_report_returns_report() {
             slippage_bps: 0.0,
             initial_cash: 100_000.0,
         }),
-        // quantwave-zmjw: these tests assert exact T+0 fill prices; the engine
+        // these tests assert exact T+0 fill prices; the engine
         // default is now NextBar, so pin SameBar to preserve their original intent.
         execution_delay: ExecutionDelay::SameBar,
         signal_col: "signal".to_string(),
@@ -311,7 +311,7 @@ fn test_backtest_with_report_returns_report() {
 
 /// A single winning trade on a monotonically rising series: no losing trade, no
 /// negative bar return, no drawdown. Every undefined-denominator branch fires at
-/// once (quantwave-gz7d).
+/// once.
 fn make_zero_drawdown_single_win_result() -> BacktestResult {
     let n = 8;
     let ts: Vec<i64> = (0..n).map(|i| 1_700_005_000 + i as i64).collect();
@@ -345,7 +345,7 @@ fn make_zero_drawdown_single_win_result() -> BacktestResult {
         .expect("single-win run should succeed")
 }
 
-/// quantwave-gz7d: the whole ratio bundle must agree on the *same* condition.
+/// the whole ratio bundle must agree on the *same* condition.
 ///
 /// Before this fix, one run reported `sortino_ratio = NaN`, `profit_factor = NaN`
 /// and `calmar_ratio = inf` — two conventions for "denominator is empty". This
@@ -412,7 +412,7 @@ fn make_gold_standard_flip_result() -> BacktestResult {
             slippage_bps: 0.0,
             initial_cash: 100_000.0,
         }),
-        // quantwave-zmjw: these tests assert exact T+0 fill prices; the engine
+        // these tests assert exact T+0 fill prices; the engine
         // default is now NextBar, so pin SameBar to preserve their original intent.
         execution_delay: ExecutionDelay::SameBar,
         signal_col: "signal".to_string(),

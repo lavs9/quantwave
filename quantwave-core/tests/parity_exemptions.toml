@@ -1,4 +1,4 @@
-# Reviewed gaps in per-indicator parity / gold coverage (quantwave-ruh0.1).
+# Reviewed gaps in per-indicator parity / gold coverage.
 # Every entry MUST have a non-empty reason (>=10 chars). CI rejects invalid schema.
 
 [[exemption]]

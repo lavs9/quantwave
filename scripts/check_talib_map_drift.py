@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ensure generated TA-Lib map matches parity-test harvest (quantwave-5ipk.7)."""
+"""Ensure generated TA-Lib map matches parity-test harvest."""
 
 from __future__ import annotations
 

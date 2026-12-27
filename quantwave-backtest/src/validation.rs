@@ -1,4 +1,4 @@
-//! Institutional backtest overfitting guards & cross-validation (quantwave-dv48.1):
+//! Institutional backtest overfitting guards & cross-validation:
 //! - Probabilistic Sharpe Ratio (PSR) — Bailey & López de Prado (2012)
 //! - Deflated Sharpe Ratio (DSR) — Bailey & López de Prado (2014)
 //! - Probability of Backtest Overfitting (PBO via CSCV) — Bailey, Borwein, López de Prado & Zhu (2014)

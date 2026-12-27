@@ -1,4 +1,4 @@
-"""Warmup trimming + backtest warmup warning (quantwave-4rsq).
+"""Warmup trimming + backtest warmup warning.
 
 Indicator warmup is emitted as NaN, not null, so ``drop_nulls()`` is a silent
 no-op on it. ``qw.trim_warmup`` is the alignment-preserving replacement and the
@@ -264,7 +264,7 @@ class TestBacktestWarmupWarning:
 
 
 # ---------------------------------------------------------------------------
-# .bt auto-trim (quantwave-1jqv): warmup is trimmed by default, not just warned.
+# .bt auto-trim: warmup is trimmed by default, not just warned.
 # ---------------------------------------------------------------------------
 
 

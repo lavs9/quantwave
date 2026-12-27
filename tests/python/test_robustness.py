@@ -1,4 +1,4 @@
-"""Tests for quantwave.robustness (quantwave-j2rl).
+"""Tests for quantwave.robustness.
 
 Known-input/known-output cases for the pure-Python metric functions, plus an
 integration test against a real BacktestReport for compute_tearsheet() and

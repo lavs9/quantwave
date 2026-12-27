@@ -1,4 +1,4 @@
-//! Live execution bridge contract (quantwave-cr6v.16 / quantwave-53tj).
+//! Live execution bridge contract.
 //!
 //! Nautilus Trader is **LGPL-3.0** — not embedded in quantwave-backtest.
 //! This module defines a clean-room event export trait for a future adapter crate.

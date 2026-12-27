@@ -1,4 +1,4 @@
-//! First-class order types with deterministic OHLC fills (quantwave-9gk7).
+//! First-class order types with deterministic OHLC fills.
 //!
 //! This mirrors [`crate::stops`]: every fill is a **pure function of one bar's
 //! OHLC plus a fixed rule**, so the batch and streaming engines agree by

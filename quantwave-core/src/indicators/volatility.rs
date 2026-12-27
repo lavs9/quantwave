@@ -61,7 +61,7 @@ impl Next<(f64, f64, f64)> for TrueRange {
 /// No authoritative source has been recorded for this EMA-smoothed variant; the
 /// divergence and its blast radius (SuperTrend, Keltner, ATR trailing stop, TTM
 /// Squeeze, VPN, S/R monitor, volatility-clustering regime) are tracked in
-/// `quantwave-xnaf` and recorded as data in
+/// the convention registry and recorded as data in
 /// [`crate::indicators::conventions::CONVENTION_NOTES`].
 ///
 /// Note that the Polars plugin `pl.col(close).ta.atr(high, low)` and
@@ -220,7 +220,7 @@ pub const ATR_METADATA: IndicatorMetadata = IndicatorMetadata {
             description: "Seed/warmup convention: 'talib' (default, seeds at bar period from TR[1..period], period NaNs) or 'wilder1978'/'classic' (Wilder 1978 book formula, TR[0]=H-L, seeds at bar period-1 from TR[0..period-1], period-1 NaNs)",
         },
     ],
-    // NOTE (quantwave-xnaf): this URL documents Wilder's RMA, which is what `ta_atr`
+    // NOTE: this URL documents Wilder's RMA, which is what `ta_atr`
     // implements. No source has been established for the EMA-smoothed variant that
     // `Atr` / `atr()` actually compute; per AGENTS.md it is recorded as unsourced in
     // `conventions::CONVENTION_NOTES` rather than having a source assumed for it.

@@ -12,7 +12,7 @@ documentation = "https://docs.rs/quantwave-backtest"
 categories.workspace = true
 keywords.workspace = true
 
-# Stricter than workspace defaults: production paths must not panic (quantwave-5ipk.4).
+# Stricter than workspace defaults: production paths must not panic.
 [lints.rust]
 unsafe_code = "forbid"
 

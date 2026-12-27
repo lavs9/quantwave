@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Shared-capital portfolio simulation (quantwave-qzpi.7).
+//! Shared-capital portfolio simulation.
 //!
 //! `cargo nextest run -p quantwave-backtest portfolio_shared_capital`
 
@@ -28,7 +28,7 @@ fn shared_capital_config(signal_col: &str) -> BacktestConfig {
         portfolio_mode: PortfolioMode::SharedCapital,
         portfolio_allocator: PortfolioAllocator::EqualWeight,
         // Pin legacy shares-as-units semantics: this file's assertions were
-        // written against that behavior (quantwave-9wji.1 changed the
+        // written against that behavior (the default changed from shares
         // config-level default to `TargetPct`).
         signal_type: SignalType::Shares,
         ..Default::default()

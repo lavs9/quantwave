@@ -48,7 +48,7 @@ impl From<usize> for TaTSF {
 /// Backed by [`RollingVariance`], a shifted-data accumulator with a
 /// deterministic periodic exact refresh. The previous `E[X²] - E[X]²` form lost
 /// ~1e-6 relative precision on slowly-varying series such as log-price
-/// (quantwave-qkft); this one stays at reference precision while remaining
+///; this one stays at reference precision while remaining
 /// O(1) amortised per bar, so batch and streaming stay bit-identical.
 #[derive(Debug, Clone)]
 pub struct StandardDeviation {
@@ -216,7 +216,7 @@ mod tests {
         assert_bitwise_batch_streaming_parity, log_price_series, reference_stddev,
     };
 
-    /// quantwave-qkft: `StandardDeviation` on log-price must agree with a
+    /// `StandardDeviation` on log-price must agree with a
     /// compensated two-pass reference well inside the strict 1e-7 gate that the
     /// old one-pass accumulator failed (~1e-6 relative).
     #[test]

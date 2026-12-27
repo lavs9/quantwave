@@ -226,7 +226,7 @@ mod tests {
         assert_indicator_parity(sma, &case.input, &case.expected);
     }
 
-    /// Regression for quantwave-1jqv Phase 0 audit: a single NaN sample must
+    /// Regression: a single NaN sample must
     /// only poison the output while it is inside the window, not forever.
     /// Before the self-heal recompute, `sum -= oldest` never cleared the NaN
     /// out of the running sum once it had been subtracted back out, so the

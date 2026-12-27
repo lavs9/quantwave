@@ -1,4 +1,4 @@
-"""HTML tear sheets (quantwave-0gi1)."""
+"""HTML tear sheets."""
 
 import polars as pl
 

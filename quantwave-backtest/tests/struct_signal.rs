@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Struct signal_col auto-parse (quantwave-cr6v.11).
+//! Struct signal_col auto-parse.
 //!
 //! `cargo nextest run -p quantwave-backtest --test struct_signal`
 
@@ -25,7 +25,7 @@ fn zero_cost_config() -> BacktestConfig {
             slippage_bps: 0.0,
             initial_cash: 100_000.0,
         }),
-        // quantwave-zmjw: these tests assert exact T+0 fill prices; the engine
+        // these tests assert exact T+0 fill prices; the engine
         // default is now NextBar, so pin SameBar to preserve their original intent.
         execution_delay: ExecutionDelay::SameBar,
         ..Default::default()

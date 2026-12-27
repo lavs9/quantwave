@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! T+1 execution delay (quantwave-cr6v.8).
+//! T+1 execution delay.
 //!
 //! `cargo nextest run -p quantwave-backtest execution_delay`
 
@@ -103,7 +103,7 @@ fn test_t1_execution_price_close() {
     assert_relative_eq!(entry_price(&t1), 102.5, epsilon = 1e-9);
 }
 
-/// quantwave-zmjw: the default must be T+1 (`NextBar`). `SameBar` fills at the close
+/// the default must be T+1 (`NextBar`). `SameBar` fills at the close
 /// of the very bar that produced the signal, which is systematically optimistic when
 /// the signal is derived from that same close — so it is opt-in, never the default.
 #[test]
@@ -111,7 +111,7 @@ fn test_default_delay_is_next_bar() {
     assert_eq!(
         BacktestConfig::default().execution_delay,
         ExecutionDelay::NextBar,
-        "default must be T+1 (NextBar) — no same-bar look-ahead (quantwave-zmjw)"
+        "default must be T+1 (NextBar) — no same-bar look-ahead"
     );
 
     let df = single_trade_df();

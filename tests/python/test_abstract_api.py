@@ -1,4 +1,4 @@
-"""TA-Lib abstract-API introspection registry (quantwave-p2k0.1).
+"""TA-Lib abstract-API introspection registry.
 
 get_functions / get_function_groups + quantwave.abstract.Function, verified to
 dispatch identically to the underlying Polars `.ta` implementation.
@@ -92,7 +92,7 @@ def test_missing_input_column_raises(ohlcv):
         Function("ATR")({"close": close})  # missing high, low
 
 
-# --- schema completeness (quantwave-n4w8) -----------------------------------
+# --- schema completeness -----------------------------------
 # Regression guards for the introspection gap found by live verification: a
 # generic caller (df.ta.all(), screeners) reads Function.parameters and
 # input_names to drive every indicator, so a None default or an undercounted
@@ -146,7 +146,7 @@ def test_batch_capable_functions_callable_with_their_defaults(ohlcv):
 
 
 def test_output_names_arity_matches_actual_ta_output():
-    """output_names must match the real .ta output arity (quantwave-jni1): a
+    """output_names must match the real .ta output arity: a
     consumer reading output_names to unpack columns breaks if metadata over- or
     under-declares outputs. Exercises every batch-capable indicator."""
     import numpy as np

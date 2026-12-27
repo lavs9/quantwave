@@ -1,4 +1,4 @@
-//! Zero-true-range regression tests (quantwave-ygg6).
+//! Zero-true-range regression tests.
 //!
 //! Spec: when the Wilder-smoothed true range is zero, +DI = -DI = 0; when
 //! +DI + -DI = 0, DX = 0; ADX keeps Wilder-smoothing those zeros (no hold),

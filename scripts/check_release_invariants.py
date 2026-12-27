@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assert release.yml enforces pre-publish artifact gates (quantwave-ruh0.4)."""
+"""Assert release.yml enforces pre-publish artifact gates."""
 
 from __future__ import annotations
 

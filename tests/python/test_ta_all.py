@@ -1,5 +1,5 @@
 """Bulk-compute feature: ``df.ta.all()`` / ``lf.ta.all()`` / ``qw.feature_matrix()``
-(quantwave-p2k0.2).
+.
 
 Registers new DataFrame/LazyFrame ``"ta"`` namespaces (distinct from the existing
 Expr ``.ta`` namespace) that compute every batch-capable, input-satisfiable

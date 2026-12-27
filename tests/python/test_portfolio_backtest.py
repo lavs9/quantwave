@@ -1,4 +1,4 @@
-"""Shared-capital portfolio backtest Python smoke (quantwave-qzpi.9)."""
+"""Shared-capital portfolio backtest Python smoke."""
 
 import polars as pl
 import quantwave
@@ -48,7 +48,7 @@ def test_portfolio_backtest_differs_from_independent():
     assert shared.metrics()["final_equity"] != independent.metrics()["final_equity"]
 
 def test_portfolio_backtest_report_stats_and_equity_curve_match_result():
-    """`.stats()`/`.equity_curve`/`.trades` on the portfolio report (quantwave-hyee):
+    """`.stats()`/`.equity_curve`/`.trades` on the portfolio report:
     additive accessors that must return the same data as `.result.stats()` /
     `.result.equity_curve` / `.result.trades`, without needing to go through
     `.result` first.

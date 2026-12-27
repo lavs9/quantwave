@@ -10,7 +10,7 @@ policy (NEP 19) explicitly reserves the right to change ``Generator`` streams in
 feature releases -- only the legacy ``RandomState`` is frozen. Depending on it
 meant the same seed produced different data on different numpy builds, so
 ``frame_hash`` moved whenever CI's pip resolution shifted and every nightly run
-committed a spurious diff to main (quantwave-5yjg).
+committed a spurious diff to main.
 
 Instead, values are drawn from SplitMix64 implemented here in explicit uint64
 arithmetic. It is counter-based (value ``i`` depends only on the seed, the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codegen TA-Lib name map for quantwave.talib from harvested parity slugs (quantwave-5ipk.7)."""
+"""Codegen TA-Lib name map for quantwave.talib from harvested parity slugs."""
 
 from __future__ import annotations
 

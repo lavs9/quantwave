@@ -1,4 +1,4 @@
-//! Trade PnL bootstrap Monte Carlo (quantwave-cr6v.14 / quantwave-xibc).
+//! Trade PnL bootstrap Monte Carlo.
 //!
 //! Clean-room resampling of closed-trade `pnl_net` values (RaptorBT MC concepts;
 //! v1 uses trade bootstrap rather than GBM forward paths).

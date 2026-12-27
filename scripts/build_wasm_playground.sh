@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build quantwave-wasm for the docs playground (quantwave-stb8).
+# Build quantwave-wasm for the docs playground.
 #
 #   ./scripts/build_wasm_playground.sh          # web build -> docs/assets/wasm/
 #   ./scripts/build_wasm_playground.sh --node   # node build -> target/wasm-node/ (smoke tests)

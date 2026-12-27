@@ -12,7 +12,7 @@ import sys
 
 def main() -> int:
     print(
-        "update_benchmarks_metrics.py is deprecated (quantwave-9gek.2).\n"
+        "update_benchmarks_metrics.py is deprecated.\n"
         "Run: python benchmarks/harness.py\n"
         "Docs render from benchmarks/results/latest.json only.",
         file=sys.stderr,

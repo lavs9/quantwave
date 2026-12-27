@@ -1,4 +1,4 @@
-"""Parity: vectorized options plugins vs scalar FFI (quantwave-5ipk.6)."""
+"""Parity: vectorized options plugins vs scalar FFI."""
 
 from __future__ import annotations
 

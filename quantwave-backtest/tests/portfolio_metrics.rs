@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Pooled-book metrics (quantwave-qzpi.8).
+//! Pooled-book metrics.
 //!
 //! `cargo nextest run -p quantwave-backtest portfolio_metrics`
 
@@ -74,7 +74,7 @@ fn test_metrics_from_result_matches_report() {
         .unwrap();
     let from_result = PerformanceMetrics::from_result(&report.result);
     // NaN-aware: this run has no losing trades, so `profit_factor` is NaN by
-    // design (quantwave-s3iu) and derived `==` would compare it unequal to itself.
+    // design and derived `==` would compare it unequal to itself.
     assert!(
         from_result.eq_including_nan(&report.metrics),
         "from_result = {from_result:?}\nreport.metrics = {:?}",

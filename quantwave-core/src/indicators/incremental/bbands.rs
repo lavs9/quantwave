@@ -4,7 +4,7 @@
 //! * `MaType::Sma` — O(1) amortised per bar via [`RollingVariance`], a
 //!   shifted-data accumulator with a deterministic periodic exact refresh. It
 //!   replaced a `sum` / `sum_sq` pair whose `E[X²] - E[X]²` evaluation lost
-//!   ~1e-6 relative precision on slowly-varying inputs (quantwave-qkft).
+//!   ~1e-6 relative precision on slowly-varying inputs.
 //! * every other `MaType` — the middle band comes from [`MaStream`], and the
 //!   deviation is a two-pass sum of squared deviations over a rolling window of
 //!   `timeperiod` inputs (O(timeperiod) per bar), exactly as the batch
@@ -103,7 +103,7 @@ impl BBANDS {
 
         // Two-pass deviation about the MA value over the rolling window. Matches
         // the batch `sum_sq_diff(window, ma_val)` and is the numerically stable
-        // form quantwave-qkft wants everywhere (no E[X²] - E[X]² cancellation).
+        // numerically stable shifted-origin form (no E[X²] - E[X]² cancellation).
         let mut sum_sq_diff = 0.0;
         for &v in self.window.iter() {
             let d = v - ma_val;
@@ -201,7 +201,7 @@ mod tests {
         }
     }
 
-    // ---- quantwave-qkft ----------------------------------------------------
+    // ---- stable variance regression ----------------------------------------
 
     /// BBANDS is the headline consumer of the stddev accumulator. On log-price
     /// the SMA path's band half-width must track a compensated two-pass

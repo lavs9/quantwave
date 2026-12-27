@@ -1,4 +1,4 @@
-//! Order-driven simulation core (quantwave-9gk7 integration).
+//! Order-driven simulation core.
 //!
 //! Wires the deterministic fill primitives in [`crate::orders`] into a stepping
 //! simulation. A strategy emits [`Order`]s per bar; each is resolved against the

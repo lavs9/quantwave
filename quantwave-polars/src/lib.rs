@@ -4607,7 +4607,7 @@ impl<'a> QuantWaveNamespace<'a> {
 mod tests {
     use super::*;
 
-    /// quantwave-ygg6: zero-true-range stretch (flat bars, then moving bars).
+    /// zero-true-range stretch (flat bars, then moving bars).
     /// Batch (Polars) must equal streaming (`Next`) for the whole DMI family,
     /// including the zero-TR bars, which must be 0 rather than NaN.
     #[test]

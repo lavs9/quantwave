@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail CI if metadata codegen outputs drift from committed files (quantwave-ttge)."""
+"""Fail CI if metadata codegen outputs drift from committed files."""
 
 from __future__ import annotations
 

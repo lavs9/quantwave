@@ -1,4 +1,4 @@
-//! Parameter sweep helper (quantwave-cr6v.12).
+//! Parameter sweep helper.
 //!
 //! Runs one backtest per variant and returns a Polars DataFrame with param columns
 //! plus [`PerformanceMetrics`] columns (vectorbt / RaptorBT `batch_spread` pattern).
@@ -176,7 +176,7 @@ mod tests {
                 slippage_bps: 0.0,
                 initial_cash: 100_000.0,
             },
-            // quantwave-zmjw: these tests exercise the sweep machinery against
+            // these tests exercise the sweep machinery against
             // hand-derived T+0 equity arithmetic, not the execution-delay default.
             // The engine default is now NextBar, so pin SameBar to keep their intent.
             execution_delay: crate::ExecutionDelay::SameBar,

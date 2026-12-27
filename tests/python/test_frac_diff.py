@@ -1,4 +1,4 @@
-"""Fractional differentiation (quantwave-wnd9)."""
+"""Fractional differentiation."""
 
 import pytest
 

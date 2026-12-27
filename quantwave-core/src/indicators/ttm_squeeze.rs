@@ -186,7 +186,7 @@ mod tests {
         out
     }
 
-    /// quantwave-qkft blast radius: TTM Squeeze's Bollinger leg is a
+    /// Stability regression: TTM Squeeze's Bollinger leg is a
     /// `StandardDeviation`. Batch and chunked-streaming must stay bit-identical
     /// for both the histogram and the boolean squeeze flag (which is a
     /// threshold comparison and therefore the more brittle of the two).

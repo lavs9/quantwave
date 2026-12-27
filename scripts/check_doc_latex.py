@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail on undelimited LaTeX math in indicator docs (quantwave-5ipk.5).
+"""Fail on undelimited LaTeX math in indicator docs.
 
 Block/inline math must be wrapped in arithmatex delimiters (``\\[ ... \\]``,
 ``$$ ... $$``, or ``$ ... $`` / ``\\( ... \\)``) so it renders instead of

@@ -124,7 +124,7 @@ def test_feature_names_exactly_equals_added_columns():
     added_cols = set(features_df.columns) - before_cols
     # Every added column is accounted for, but Struct columns are reported under
     # excluded_features rather than feature_names -- they are not model features
-    # (quantwave-3vin). Nothing may be silently dropped from either.
+    #. Nothing may be silently dropped from either.
     excluded = set(metadata["excluded_features"])
     assert set(feature_names) | excluded == added_cols
     assert not (set(feature_names) & excluded), "a column is both a feature and excluded"
@@ -217,7 +217,7 @@ def test_integration_smoke_sklearn_fit():
     # Check this BEFORE any elementwise maths. A single Struct column in the
     # selection makes numpy fall back to dtype=object for the whole matrix, and
     # then `x != x` below raises an opaque "truth value is ambiguous" ValueError
-    # that says nothing about the real cause (quantwave-3vin).
+    # that says nothing about the real cause.
     assert x.dtype != object, (
         "feature matrix is dtype=object, not numeric -- some column in "
         f"feature_names is non-numeric. metadata['excluded_features']="
@@ -240,7 +240,7 @@ def test_integration_smoke_sklearn_fit():
 def test_feature_names_selects_a_numeric_matrix():
     """`feature_names` promises a model-ready numeric matrix -- pin that.
 
-    Regression cover for quantwave-3vin, where `geometric_patterns_flag` and
+    Regression cover where `geometric_patterns_flag` and
     `geometric_patterns_hs` (Struct columns) were listed as features.
     """
     df = _base_df(rows=400)
@@ -277,7 +277,7 @@ def test_excluded_columns_are_reported_and_still_present():
 def test_feature_matrix_is_nan_free_after_warmup_trim():
     """The core promise: trim the warmup and the matrix is dense and fittable.
 
-    Regression cover for quantwave-3vin. This is what the sklearn smoke test
+    Regression cover. This is what the sklearn smoke test
     was trying to check before an object-dtype comparison raised first.
     """
     df = _base_df(rows=900)

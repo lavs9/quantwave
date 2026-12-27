@@ -1,9 +1,9 @@
-//! HTML tear sheet generator for [`BacktestReport`] (quantwave-0gi1).
+//! HTML tear sheet generator for [`BacktestReport`].
 //!
 //! Produces a single self-contained HTML file with summary metrics, equity curve,
 //! drawdown chart, and trade statistics — no external JS/CSS dependencies.
 //!
-//! ## Report packet (v2 — additive, quantwave-b5gr)
+//! ## Report packet (v2 — additive)
 //! Beyond the v1 sections, the packet adds: a monthly-returns heatmap, a rolling
 //! Sharpe/volatility section, a trade blotter table, a benchmark-relative summary
 //! (when [`PerformanceMetrics::benchmark`] is populated), and reproducible run

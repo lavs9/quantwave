@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Stop-loss / take-profit / trailing stops (quantwave-cr6v.9).
+//! Stop-loss / take-profit / trailing stops.
 //!
 //! `cargo nextest run -p quantwave-backtest stops`
 
@@ -24,7 +24,7 @@ fn zero_cost_config(stops: StopConfig) -> BacktestConfig {
             slippage_bps: 0.0,
             initial_cash: 100_000.0,
         }),
-        // quantwave-zmjw: these tests assert exact T+0 fill prices; the engine
+        // these tests assert exact T+0 fill prices; the engine
         // default is now NextBar, so pin SameBar to preserve their original intent.
         execution_delay: ExecutionDelay::SameBar,
         stop_config: stops,

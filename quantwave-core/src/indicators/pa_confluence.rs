@@ -1,7 +1,7 @@
 //! PA Confluence Layer — combine structure, geometric, S/R events with ML features and regimes.
 //!
-//! Sources: MQL5 Part 50 confluence patterns + quantwave-4ps ML features + cu03 PA foundation.
-//! Used by canonical notebooks and backtester filters (quantwave-8aht).
+//! Sources: MQL5 Part 50 confluence patterns, ML features, and PA foundation.
+//! Used by canonical notebooks and backtester filters.
 
 use crate::indicators::market_structure::{Bias, MarketStructureState, PAEvent, PAEventKind};
 use crate::regimes::MarketRegime;

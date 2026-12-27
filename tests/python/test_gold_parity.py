@@ -1,4 +1,4 @@
-"""Gold-standard numerical parity for Python streaming API (quantwave-5ipk.2)."""
+"""Gold-standard numerical parity for Python streaming API."""
 
 from __future__ import annotations
 

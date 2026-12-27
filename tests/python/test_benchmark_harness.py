@@ -1,4 +1,4 @@
-"""Benchmark harness self-tests (quantwave-9gek.2)."""
+"""Benchmark harness self-tests."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ RESULTS = ROOT / "benchmarks" / "results" / "latest.json"
 
 
 # Pinned digests for the synthetic generator. These are the whole point of
-# quantwave-5yjg: frame_hash exists to prove two benchmark runs measured the
+# frame_hash exists to prove two benchmark runs measured the
 # same data, so the generator must be reproducible across environments, not
 # merely within one process. Comparing two frames built back-to-back (as this
 # file used to) passes on any numpy build and therefore proves nothing.
@@ -44,7 +44,7 @@ def test_frame_hash_matches_pinned_golden(rows: int, seed: int) -> None:
 
 
 def test_generator_does_not_use_numpy_random() -> None:
-    """Guard the actual root cause of quantwave-5yjg.
+    """Guard against spurious benchmark data diffs.
 
     numpy's own policy (NEP 19) allows ``Generator`` streams to change between
     feature releases, so any reintroduction of ``np.random`` silently makes the

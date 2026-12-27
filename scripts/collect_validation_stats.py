@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect machine-readable validation/correctness stats (quantwave-ruh0.2)."""
+"""Collect machine-readable validation/correctness stats."""
 
 from __future__ import annotations
 

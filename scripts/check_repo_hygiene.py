@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail CI if tracked repo cruft reappears (quantwave-9gek.5)."""
+"""Fail CI if tracked repo cruft reappears."""
 
 from __future__ import annotations
 

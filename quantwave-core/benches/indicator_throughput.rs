@@ -72,7 +72,7 @@ fn bench_supertrend(c: &mut Criterion) {
     group.finish();
 }
 
-/// Guards the cost of the quantwave-qkft stable variance accumulator: it does
+/// Guards the cost of the stable variance accumulator: it does
 /// one O(period) exact refresh per `period` bars on top of the O(1) update.
 fn bench_stddev(c: &mut Criterion) {
     let data = close_series(BENCH_ROWS);

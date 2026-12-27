@@ -20,7 +20,7 @@ pub struct TestCase {
 }
 
 // =============================================================================
-// NUMERICAL-PRECISION HELPERS (quantwave-qkft)
+// NUMERICAL-PRECISION HELPERS
 // =============================================================================
 
 /// Neumaier-compensated summation — accurate to ~1 ulp regardless of ordering.
@@ -56,7 +56,7 @@ pub fn reference_mean(window: &[f64]) -> f64 {
 
 /// Deterministic log-price series: `ln(P)` in the 1..9 band, slowly varying,
 /// with per-bar moves ~1e-4. This is the input shape that exposed the one-pass
-/// variance cancellation in quantwave-qkft. No RNG, so tests never flake.
+/// variance cancellation. No RNG, so tests never flake.
 pub fn log_price_series(n: usize) -> Vec<f64> {
     let mut out = Vec::with_capacity(n);
     let mut p: f64 = 2980.0;

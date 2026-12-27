@@ -1,4 +1,4 @@
-//! Unified PyO3 (abi3) extension for quantwave (quantwave-6dgg).
+//! Unified PyO3 (abi3) extension for quantwave.
 //!
 //! One cdylib carries three surfaces that used to be three separate crates/wheels:
 //!   * `indicators` — the streaming classes + batch fns (was `quantwave._quantwave`)

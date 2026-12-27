@@ -1,4 +1,4 @@
-"""Typed usage sample for pyright/mypy (quantwave-5ipk.3)."""
+"""Typed usage sample for pyright/mypy."""
 
 from __future__ import annotations
 

@@ -7,14 +7,14 @@
 //!
 //! This delivers the **minimal locked surface** required for the cross-epic
 //! deliverable (ML Features → Realistic Backtest with Rich Metadata) that
-//! closes quantwave-4ps + quantwave-gwx.
+//! closes the ML features and backtester integration surface.
 //!
 //! The canonical executable demonstration + parity verification is the notebook:
 //! docs/examples/notebooks/ml_feature_backtest_parity.py
 //! (uses this surface in documented Rust batch path + equivalent Python streaming generators
 //!  + FeatureToSignal adapter + full rich metadata preservation in trades).
 //!
-//! LOCKED SURFACE (per quantwave-4ps notes, "DETAILED WLX SURFACE REQUIRED..." section, 2026-05-31 IST):
+//! LOCKED SURFACE (2026-05-31 IST):
 //! 1. .ta.features.hurst(period) -> column "hurst_{period}" (f64 persistence)
 //! 2. .ta.features.cyber_cycle(length) -> Struct column "cyber_cycle" with fields [cycle, trigger, momentum, signal]
 //! 3. .ta.features.griffiths_dominant_cycle(lower, upper, length) -> column "griffiths_dc" (f64)
@@ -34,9 +34,9 @@
 //! - quantwave-core/src/features/griffiths_dominant_cycle.rs (GriffithsDominantCycleFeatureExtractor + ...Features; wraps indicators/griffiths_dominant_cycle.rs)
 //! - quantwave-core/src/features/regime.rs + regimes/hmm.rs (regime_to_features + HMM::bull_bear for label; MarketRegime)
 //! - quantwave-core/src/features/mod.rs (wlx prep note 2026-05-30 + AsFeatures skeleton + proptest parity contract)
-//! - quantwave-4ps epic (parent) + wlx child design notes (this surface is the exact contract for the "smoking gun" notebook)
+//! - ML feature design notes (exact contract for the stability notebook)
 //! - Existing .ta. patterns in quantwave-polars/src/lib.rs (macd/bbands/supertrend/gap_momentum struct returns, adosc etc. stateful maps, regimes_conditioned_metrics)
-//! - gw7s notebook (docs/examples/notebooks/ml_feature_stability.py) + quantwave-4ub research (P0 feature list)
+//! - Stability notebook (docs/examples/notebooks/ml_feature_stability.py) and P0 feature list
 //! - quantwave-backtest (future consumer of the metadata columns from these exprs)
 //!
 //! Decision: CyberCycle uses Struct (matches all rich outputs in this crate on Polars 0.46; users .unnest("cyber_cycle") if needed). Regime uses simple but real HMM label (usable in MVP notebook/backtester filters) rather than pure placeholder.
@@ -385,7 +385,7 @@ mod tests {
     use super::*;
     use crate::QuantWaveExt; // brings .ta() extension method into scope for the smoke test
 
-    /// Smoke test for the exact minimal locked .ta.features.* surface (quantwave-4ps wlx slice).
+    /// Smoke test for the exact minimal locked .ta.features.* surface.
     /// Exercises all four methods on a tiny close series; verifies column names, dtypes, and basic collect.
     /// (Full numeric parity + proptests live in quantwave-core/tests/ per project rules.)
     #[test]

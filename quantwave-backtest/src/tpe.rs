@@ -1,5 +1,5 @@
 //! Tree-structured Parzen Estimator (TPE) — optional Bayesian in-fold optimizer
-//! (quantwave-lzzq, part of epic quantwave-xfdr).
+//!
 //!
 //! Source: Bergstra, Bardenet, Bengio & Kegl (2011), "Algorithms for Hyper-Parameter
 //! Optimization", NeurIPS 24. This is a from-scratch, dependency-free reimplementation
@@ -398,7 +398,7 @@ mod tests {
     }
 
     /// The in-fold TPE optimizer must be NaN-safe for the same reason the grid
-    /// optimizer is (quantwave-s3iu / quantwave-gz7d): an undefined objective —
+    /// optimizer is: an undefined objective —
     /// a variant with no losing trade, no downside, or no drawdown — must never
     /// be selected. `NaN > best_score` is false, so it is skipped; `inf` would
     /// have won.

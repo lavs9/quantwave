@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! entry_filter_col + size_multiplier_col batch wiring (quantwave-cr6v.3).
+//! entry_filter_col + size_multiplier_col batch wiring.
 //!
 //! `cargo nextest run -p quantwave-backtest entry_filter`
 
@@ -23,7 +23,7 @@ fn zero_cost_config() -> BacktestConfig {
             slippage_bps: 0.0,
             initial_cash: 100_000.0,
         }),
-        // quantwave-zmjw: these tests assert exact T+0 fill prices; the engine
+        // these tests assert exact T+0 fill prices; the engine
         // default is now NextBar, so pin SameBar to preserve their original intent.
         execution_delay: ExecutionDelay::SameBar,
         signal_col: "signal".to_string(),
@@ -303,7 +303,7 @@ fn test_entry_filter_batch_streaming_parity() {
     }
 }
 
-// quantwave-5ekj: size_multiplier_col (and other numeric-column loads sharing the
+// size_multiplier_col (and other numeric-column loads sharing the
 // same extract_f64_column helper) must tolerate Int64 input via a Float64 cast
 // fallback, not reject it with a low-level dtype error.
 #[test]

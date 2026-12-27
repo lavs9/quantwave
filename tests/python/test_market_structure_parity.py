@@ -1,5 +1,5 @@
 """
-Test MarketStructure batch vs streaming parity (quantwave-ihji).
+Test MarketStructure batch vs streaming parity.
 
 Verifies:
 1. Bit-identical parity across all 12 flat fields between:

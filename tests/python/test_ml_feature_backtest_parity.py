@@ -1,4 +1,4 @@
-"""TDD vertical slices for ml_feature_backtest_parity notebook (quantwave-cr6v.6)."""
+"""TDD vertical slices for ml_feature_backtest_parity notebook."""
 
 from __future__ import annotations
 

@@ -1,10 +1,10 @@
 //! Core vectorized portfolio simulation engine (Rust + Polars long format).
 //!
 //! This crate provides the foundation for QuantWave's backtesting capabilities
-//! under epic quantwave-gwx / task quantwave-1hr + quantwave-ug9t (streaming
+//! for batch and streaming
 //! simulation + full batch-vs-streaming parity verification).
 //!
-//! ## Batch vs Streaming Parity (quantwave-ug9t)
+//! ## Batch vs Streaming Parity
 //! - `BacktestEngine::run` / `backtest_simple_bool_signal`: pure vectorized batch path
 //!   (pre-computed signals in DF column; fast for research sweeps). Signal f64 value
 //!   now interpreted as signed exposure (0=flat, >0=long, <0=short units).
@@ -24,14 +24,14 @@
 //! - T+1 execution via `BacktestConfig.execution_delay` (`NextBar` default — no
 //!   same-bar look-ahead; `SameBar` opt-in for close-auction execution — cr6v.8/zmjw).
 //! - Stop-loss / take-profit / trailing via `BacktestConfig.stop_config` (RaptorBT-inspired
-//!   clean-room — quantwave-cr6v.9).
-//! - Struct `signal_col` auto-parse with pole_height sizing (quantwave-cr6v.11).
-//! - Param sweep helper `run_param_sweep` / `SweepVariant` (quantwave-cr6v.12).
+//!   clean-room).
+//! - Struct `signal_col` auto-parse with pole_height sizing.
+//! - Param sweep helper `run_param_sweep` / `SweepVariant`.
 //! - Criterion benches vs naive row-loop (`benches/backtest_vs_naive.rs`, cr6v.13).
 //! - Walk-forward OOS + trade bootstrap Monte Carlo (cr6v.14).
 //! - Optional Bayesian (TPE) in-fold optimizer for walk-forward optimization —
 //!   `InFoldOptimizer::Tpe` / `run_walk_forward_optimize_with`, grid stays the
-//!   default (quantwave-lzzq).
+//!   default.
 //! - Cross-sectional factor panel rank/long-short (sigc-inspired, cr6v.15).
 //! - `LiveBridge` trait for future Nautilus adapter (LGPL — cr6v.16).
 //! - Vectorized foundation now; streaming parity (`Next<T>` from quantwave-core)
@@ -44,8 +44,8 @@
 //! - Vectorized portfolio concepts (clean-room): vectorbt (Apache-2 + Commons Clause)
 //!   patterns for signal->position->pnl vectorization; RaptorBT analogs.
 //! - Rich signal metadata readiness: MQL5 PA series (Parts 69-70, 67) via
-//!   quantwave-366 notes — structured outputs (pole_height etc.) for backtester
-//!   consumption, not just viz. quantwave-06sz complete for integration (batch
+//!   structured outputs (pole_height etc.) for backtester
+//!   consumption, not just viz. Integrated (batch
 //!   exposure + streaming StrategySignal.metadata + verified parity with pole
 //!   sizing + regime/feature filters; batch native Struct col is extension point).
 //! - Current thin steel-thread: docs/examples/notebooks/strategy_backtest.py
@@ -60,7 +60,7 @@
 //!
 //! Universal Indicator / `Next<T>` relevance: The engine itself is vectorized
 //! (batch) for v0.1. Streaming simulation mode (feeding signals from `Next<T>`
-//! strategy state machines) + full parity proptests implemented in quantwave-ug9t.
+//! strategy state machines) + full parity proptests.
 //! The crate re-exports core traits for future hybrid use.
 //!
 //! Tolerance policy (documented for ug9t verification):
@@ -116,7 +116,7 @@ pub use portfolio::{
     run_shared_capital_streaming_simulation,
 };
 #[allow(unused_imports)]
-use quantwave_core::traits::Next; // Re-exported for future streaming parity work (used in hybrid mode later per quantwave-ug9t)
+use quantwave_core::traits::Next; // Re-exported for streaming parity work
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 pub use stops::{PositionSide, StopConfig, StopEvaluationMode};
@@ -272,7 +272,7 @@ pub enum ExecutionDelay {
     SameBar,
     /// T+1: signal at bar *t* fills at bar *t+1* close (no same-bar look-ahead).
     ///
-    /// The default (quantwave-zmjw): the safe, non-optimistic choice.
+    /// The default: the safe, non-optimistic choice.
     #[default]
     NextBar,
 }
@@ -399,11 +399,11 @@ pub struct BacktestConfig {
     /// (e.g. via Polars exprs on ta.features + PA struct fields) and/or use the
     /// streaming path (run_streaming_simulation + Next impl emitting StrategySignal
     /// with metadata for pole_height etc). Struct `signal_col` auto-parses
-    /// `{exposure, long, pole_height, …}` fields (quantwave-cr6v.11).
+    /// `{exposure, long, pole_height, …}` fields.
     pub signal_col: String,
     /// Optional boolean col: dynamic entry filter (AND with signal). For regime
     /// labels/probs or feature thresholds (ta.features outputs). Batch path uses
-    /// false forces exposure 0 (batch + streaming parity in quantwave-cr6v.3).
+    /// false forces exposure 0 (batch + streaming parity).
     pub entry_filter_col: Option<String>,
     /// Optional f64 col: position size modulator (multiplies signal exposure).
     /// E.g. pole_height normalized or regime_prob. Enables 'sized by pole'.
@@ -411,33 +411,33 @@ pub struct BacktestConfig {
 
     // v0.2 rich execution (n1yc.2/3) + sizer (n1yc.1)
     pub execution_model: ExecutionModel,
-    /// Signal-to-fill timing (quantwave-cr6v.8). Default `NextBar` (T+1) avoids
+    /// Signal-to-fill timing. Default `NextBar` (T+1) avoids
     /// same-bar look-ahead; pass `SameBar` explicitly for close-auction execution
-    /// or signals built purely from bar *t-1* data (quantwave-zmjw).
+    /// or signals built purely from bar *t-1* data.
     pub execution_delay: ExecutionDelay,
-    /// Optional stop-loss / take-profit / trailing (quantwave-cr6v.9).
+    /// Optional stop-loss / take-profit / trailing.
     pub stop_config: StopConfig,
     /// If Some, the engine will apply risk-budgeted sizing using fraction_at_risk / pole_height_atr
     /// from StrategySignal.metadata (or PAEvent converted) on top of raw exposure.
     pub position_sizer: Option<InitialRiskPositionSizer>,
-    /// Multi-symbol capital model (`IndependentBooks` default — quantwave-qzpi.6).
+    /// Multi-symbol capital model (`IndependentBooks` default).
     pub portfolio_mode: PortfolioMode,
     /// Budget split when opening positions in `SharedCapital` mode.
     pub portfolio_allocator: PortfolioAllocator,
     /// How a raw signal's magnitude is interpreted when sizing a new entry
-    /// in `SharedCapital` mode (quantwave-9wji.1). Default `Weight` (see
+    /// in `SharedCapital` mode. Default `Weight` (see
     /// `SignalType` doc comment for why): pass `SignalType::Shares` for the
-    /// pre-quantwave-9wji.1 behavior of treating signal magnitude as a
+    /// legacy behavior of treating signal magnitude as a
     /// literal share count. Ignored under `PortfolioMode::IndependentBooks`.
     pub signal_type: portfolio::SignalType,
     /// Optional risk overlay(s) (vol_target / inverse_vol / position_limit /
     /// pre_trade) applied to target exposure each bar, in both batch and
-    /// streaming paths, at a single shared point (quantwave-pvmr). `None`
+    /// streaming paths, at a single shared point. `None`
     /// (the default) makes this a no-op, so default backtests are
     /// byte-identical to pre-overlay behavior.
     pub risk_model: Option<risk::RiskModel>,
     /// Optional shared-capital rebalance trigger (calendar / drift / signal /
-    /// turnover — quantwave-nbrx) applied at a single shared point in both
+    /// turnover) applied at a single shared point in both
     /// the batch and streaming portfolio paths (`portfolio::simulate_shared_capital`).
     /// `None` (the default) rebalances every bar, matching pre-policy
     /// behavior byte-for-byte. Only meaningful under
@@ -524,7 +524,7 @@ pub struct BacktestResult {
 }
 
 impl BacktestResult {
-    /// Compute [`PerformanceMetrics`] from this result (quantwave-cr6v.1).
+    /// Compute [`PerformanceMetrics`] from this result.
     pub fn metrics(&self) -> PerformanceMetrics {
         PerformanceMetrics::from_result(self)
     }
@@ -542,7 +542,7 @@ pub struct Bar {
 }
 
 /// Rich signal output produced by a `Next<&Bar, Output = StrategySignal>` generator.
-/// Enables the streaming simulation mode (quantwave-ug9t) while carrying rich
+/// Enables the streaming simulation mode while carrying rich
 /// metadata (pole height sizing, regime, features) into Trade records.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StrategySignal {
@@ -564,7 +564,7 @@ impl Default for StrategySignal {
 
 /// Simple struct for rich PA detector outputs (placeholder/stub for integration;
 /// full detectors in future PA work). Can be turned into StrategySignal or
-/// serialized into Polars Struct column for batch runs. Per quantwave-06sz.
+/// serialized into Polars Struct column for batch runs.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct PAEvent {
     /// Triggers long (or positive exposure).
@@ -602,7 +602,7 @@ pub fn pole_height_to_exposure(pole_height: f64) -> f64 {
     (pole_height / 4.0).clamp(0.4, 2.2)
 }
 
-/// Parse one Polars Struct signal row into exposure + metadata (quantwave-cr6v.11).
+/// Parse one Polars Struct signal row into exposure + metadata.
 ///
 /// Supported fields (clean-room 06sz contract):
 /// - `exposure` (f64): signed units, preferred when present
@@ -1402,7 +1402,7 @@ impl BacktestEngine {
 }
 
 /// Apply optional entry filter (false → flat) and size multiplier to a raw signal.
-/// Shared semantics for batch `run()` and streaming parity tests (quantwave-cr6v.3).
+/// Shared semantics for batch `run()` and streaming parity tests.
 pub fn apply_signal_modifiers(
     raw_signal: f64,
     entry_filter: Option<bool>,
@@ -1521,7 +1521,7 @@ fn aggregate_portfolio_equity(per_symbol: &HashMap<String, Vec<EquityPoint>>) ->
 }
 
 /// Convenience function for the most common "simple boolean signal" use case
-/// on synthetic or small data (exactly as required for quantwave-1hr MVP).
+/// on synthetic or small data.
 pub fn backtest_simple_bool_signal(
     ohlcv: DataFrame,
     signal_col: &str,
@@ -1715,7 +1715,7 @@ fn run_simulation(
         } else {
             raw_exposure
         };
-        // Risk overlay (quantwave-pvmr): single shared application point for both the
+        // Risk overlay: single shared application point for both the
         // batch (`simulate_dataframe`) and streaming (`run_streaming_simulation`) paths,
         // since both call this same `run_simulation` core. Pure function of
         // `closes[..=i]` (no future data) — keeps batch<->streaming parity intact.
@@ -1841,7 +1841,7 @@ fn run_simulation(
 /// (exposure for sizing + rich metadata e.g. pole_height).
 ///
 /// This + the batch path + shared `run_simulation` core = the parity framework
-/// for quantwave-ug9t. Use fresh generator instances for each run in tests.
+/// Use fresh generator instances for each run in tests.
 pub fn run_streaming_simulation<G>(
     bars: &[Bar],
     mut generator: G,
@@ -1991,7 +1991,7 @@ mod tests {
         // Synthetic 6 bars. Signal goes 0 -> 1 (enter) -> 1 -> 0 (exit).
         // Prices rise then fall. With small costs, net should be positive on the move.
         //
-        // quantwave-zmjw: this exercises the *default* config via
+        // this exercises the *default* config via
         // `backtest_simple_bool_signal`, which is now T+1 (`NextBar`). The signal
         // first fires on bar 1, so the fill lands on bar 2 (102.0) and the exit
         // signal on bar 4 fills on bar 5 (105.0). Closes were re-picked so the
@@ -2091,7 +2091,7 @@ mod tests {
         ])
         .unwrap();
 
-        // quantwave-zmjw: the manual loop below fills at bar `i`'s own close, i.e.
+        // the manual loop below fills at bar `i`'s own close, i.e.
         // it models T+0. The engine default is now T+1 (`NextBar`), so pin
         // `SameBar` here to keep comparing like with like — this test is about
         // the cost/PnL arithmetic, not about the execution-delay default.
@@ -2137,12 +2137,12 @@ mod tests {
         assert_relative_eq!(engine_final, manual_equity, epsilon = 0.5);
     }
 
-    // --- quantwave-ug9t: Streaming simulation + batch vs streaming parity verification ---
+    // --- Streaming simulation + batch vs streaming parity verification ---
 
     /// Synthetic PA "pole height" detector (stub for parity test only).
     /// Computes rolling range over small window as proxy for "pole height"
     /// (swing amplitude used for conviction sizing). Not a production detector.
-    /// Concept source: MQL5 PA pattern metadata (quantwave-366) + Ehlers turning
+    /// Concept source: MQL5 PA pattern metadata + Ehlers turning
     /// point anticipation (artifacts/); synthetic impl recorded per AGENTS.md.
     #[derive(Debug, Clone)]
     struct SyntheticPoleHeightDetector {

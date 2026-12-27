@@ -1,4 +1,4 @@
-"""Indicator count single source of truth (quantwave-9gek.3)."""
+"""Indicator count single source of truth."""
 
 from __future__ import annotations
 

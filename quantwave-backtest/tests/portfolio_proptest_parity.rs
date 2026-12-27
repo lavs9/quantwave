@@ -5,7 +5,7 @@
     clippy::borrow_deref_ref,
     clippy::field_reassign_with_default
 )]
-//! Proptest batch↔streaming parity for shared-capital portfolio (quantwave-z3k1 / qzpi.11).
+//! Proptest batch↔streaming parity for shared-capital portfolio.
 //!
 //! `cargo nextest run -p quantwave-backtest portfolio_proptest_parity`
 
@@ -50,7 +50,7 @@ fn portfolio_config(allocator: PortfolioAllocator) -> BacktestConfig {
         symbol_col: Some("symbol".to_string()),
         portfolio_mode: PortfolioMode::SharedCapital,
         portfolio_allocator: allocator,
-        // Pin legacy shares-as-units semantics (quantwave-9wji.1 changed the
+        // Pin legacy shares-as-units semantics (the default changed from shares
         // config-level default to `TargetPct`); this file checks
         // batch↔streaming parity, not absolute quantities, but pinning
         // keeps behavior explicit and stable.

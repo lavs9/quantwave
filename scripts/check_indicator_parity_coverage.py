@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce per-indicator streaming/batch parity proptest coverage (quantwave-ruh0.1)."""
+"""Enforce per-indicator streaming/batch parity proptest coverage."""
 
 from __future__ import annotations
 

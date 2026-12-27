@@ -1,5 +1,5 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
-//! Risk overlay integration tests (quantwave-pvmr).
+//! Risk overlay integration tests.
 //!
 //! - Default (`risk_model: None`) leaves batch results byte-identical to a
 //!   backtest that never had the field at all.

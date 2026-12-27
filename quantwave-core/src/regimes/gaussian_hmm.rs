@@ -744,7 +744,7 @@ where
     if fc < fd { c } else { d }
 }
 
-// --- IndicatorMetadata (quantwave-i9dn) ---
+// --- IndicatorMetadata ---
 
 use crate::indicators::metadata::{IndicatorMetadata, ParamDef};
 

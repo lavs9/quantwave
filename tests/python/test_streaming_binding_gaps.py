@@ -1,4 +1,4 @@
-"""Streaming-class PyO3-binding gap fixes (quantwave-lt3t).
+"""Streaming-class PyO3-binding gap fixes.
 
 Before this fix, `quantwave.streaming_class(name)` silently returned `None`
 for 95 indicators (61 candlestick patterns + 34 others) even though most of

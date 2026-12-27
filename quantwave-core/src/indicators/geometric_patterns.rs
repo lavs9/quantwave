@@ -789,7 +789,7 @@ impl GeometricPatternScanner {
         }
         // Expire poles too old to still form a flag. Without this, poles that
         // never activate accumulate unbounded, and the per-bar sort+scan over
-        // pending_poles turns detection super-linear (quantwave-88cg). 60 bars
+        // pending_poles turns detection super-linear. 60 bars
         // matches the H&S staleness window used in update_active_hs.
         still_pending.retain(|&(_, pole_end, _)| {
             self.bar_index.saturating_sub(pole_end) <= MAX_PENDING_POLE_AGE

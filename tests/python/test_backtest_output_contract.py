@@ -5,7 +5,7 @@ import polars as pl
 import quantwave.bt_polars
 
 def _single_win_trade_df():
-    """Exactly one winning trade, no losers — the quantwave-s3iu repro.
+    """Exactly one winning trade, no losers — undefined-ratio repro.
 
     Ratios computed off this run are noise; sortino/profit_factor are undefined.
     """
@@ -134,7 +134,7 @@ def test_backtest_contract_trades_schema_empty():
     assert len(trades) == 0
 
 
-# --- quantwave-s3iu: undefined ratios are NaN, and thin samples are flagged ---
+# --- undefined ratios are NaN, and thin samples are flagged ---
 
 def test_undefined_ratios_are_nan_not_inf():
     """No losing trades / no downside -> undefined, not 'infinitely good'."""
@@ -178,7 +178,7 @@ def test_diagnostics_is_additive_not_on_metrics():
     assert "diagnostics" in result.extended_metrics()
 
 
-# --- quantwave-gz7d: calmar joins the NaN convention; the bundle must agree ---
+# --- calmar joins the NaN convention; the bundle must agree ---
 
 def test_calmar_ratio_is_nan_not_inf_on_a_zero_drawdown_run():
     """A run that never drew down has an empty Calmar denominator.
@@ -200,7 +200,7 @@ def test_calmar_ratio_is_nan_not_inf_on_a_zero_drawdown_run():
 def test_undefined_ratio_convention_is_consistent_across_the_bundle():
     """One condition ("the denominator is empty"), one answer — everywhere.
 
-    Before quantwave-gz7d this same run reported NaN for sortino_ratio and
+    Previously this same run reported NaN for sortino_ratio and
     profit_factor but inf for calmar_ratio: two conventions in one bundle.
     """
     df = _single_win_trade_df()

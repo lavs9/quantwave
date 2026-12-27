@@ -1,4 +1,4 @@
-"""TDD vertical slices for strategy_backtest notebook (quantwave-cr6v.7)."""
+"""TDD vertical slices for strategy_backtest notebook."""
 
 from __future__ import annotations
 

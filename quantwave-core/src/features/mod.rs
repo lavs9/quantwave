@@ -8,9 +8,9 @@
 //! All extractors follow the Universal Indicator pattern where possible:
 //! - Implement `Next<Input>` for streaming use
 //! - Provide equivalent batch (Polars) paths in `quantwave-polars`
-//! - Must eventually prove batch == streaming via proptests (see task quantwave-tha)
+//! - Must eventually prove batch == streaming via proptests
 //!
-//! Design principles (from quantwave-4ub research notes):
+//! Design principles:
 //! - Rich outputs (structs or tuples) over single scalars when useful
 //! - Strong metadata (reuse/extend IndicatorMetadata)
 //! - Easy composition with regimes and (future) PA events
@@ -58,7 +58,7 @@ pub use trendflex::{TrendflexFeatureExtractor, TrendflexFeatures};
 // - Full integration with regimes (e.g. append hmm_regime probs as features) and future PA rich events (from cu03).
 // - Python exposure: from quantwave import ta; df.ta.features.hurst(20) etc. (minimal already prototyped in gw7s notebook via python bindings).
 //
-// See: quantwave-4ps epic + children (tha + wlx + gw7s), quantwave-4ub research notes (P0 list + validation strategy), this module's proptest skeleton (the parity contract wlx must honor).
+// See: this module's proptest skeleton for the batch/streaming parity contract.
 // Once the core extractors here are stable (more P0 + full proptests), wlx can wire the Polars expressions + builders.
 // The gw7s notebook (docs/examples/notebooks/ml_feature_stability.py) already demonstrates the intended usage pattern with the current extractors.
 
@@ -68,7 +68,7 @@ mod proptest_parity {
     use crate::traits::Next;
     use proptest::prelude::*;
 
-    // Skeleton for batch vs streaming parity (per quantwave-tha + 4ub research).
+    // Skeleton for batch vs streaming parity.
     // Once wlx Polars layer exists, the "batch" path will use actual .ta.features.* exprs on LazyFrame.
     // Current skeleton: determinism of Next + simple "batch re-compute" equivalence for stateless views.
     // Full rich parity (including regime + feature filters) will be exercised in backtester (ug9t/06sz).

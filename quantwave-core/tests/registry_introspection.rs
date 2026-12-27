@@ -1,4 +1,4 @@
-//! Property tests for the public indicator-metadata registry (quantwave-p2k0.1).
+//! Property tests for the public indicator-metadata registry.
 //!
 //! The registry (`ALL_INDICATOR_METADATA`) is the single source of truth that feeds
 //! the Python introspection API (`get_functions` / `abstract.Function`), the docs

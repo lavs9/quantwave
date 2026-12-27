@@ -1,5 +1,5 @@
 //! Machine-readable convention notes for indicators whose name does not fully
-//! determine their formula (quantwave-xnaf / quantwave-l2n4).
+//! determine their formula.
 //!
 //! Some indicator slugs are ambiguous in the wild: "ATR" can mean Wilder's RMA
 //! (TA-Lib, TradingView, Wilder 1978) or a plain EMA of true range; "stddev" can
@@ -80,7 +80,7 @@ pub const CONVENTION_NOTES: &[ConventionNote] = &[
         source: "NONE RECORDED for the EMA smoothing. Metadata `formula_source` points at \
                  TradingView's ATR page, which specifies Wilder. Inherited from `atr`.",
         guidance: "Stop distances differ from a TradingView-equivalent ATR trailing stop. \
-                   See quantwave-xnaf before using for live risk sizing.",
+                   Verify against your reference platform before using for live risk sizing.",
     },
     ConventionNote {
         slug: "keltner",

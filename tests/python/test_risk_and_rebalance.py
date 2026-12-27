@@ -1,6 +1,6 @@
 """Python exposure of the existing Rust risk_model / rebalance_policy configs
 via ``.bt.backtest()`` / ``.bt.backtest_with_report()`` / ``.bt.backtest_metrics()``
-and ``.bt.portfolio_backtest()`` (quantwave-bbhb).
+and ``.bt.portfolio_backtest()``.
 """
 
 import math
@@ -13,7 +13,7 @@ def assert_same_metrics(left, right):
     """Assert two metric bundles are identical, treating ``nan`` as equal.
 
     ``sortino_ratio`` / ``profit_factor`` are ``nan`` when undefined
-    (quantwave-s3iu), and ``nan != nan``, so a plain ``==`` on the dataclass
+, and ``nan != nan``, so a plain ``==`` on the dataclass
     reports a spurious difference. These tests mean "the two runs produced the
     same numbers", which is what this checks.
     """

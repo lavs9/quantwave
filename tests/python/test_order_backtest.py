@@ -1,4 +1,4 @@
-"""Order-driven backtest via `.bt.order_backtest` (quantwave-bbhb).
+"""Order-driven backtest via `.bt.order_backtest`.
 
 Covers the additive PyO3 `order_backtest_py` binding + `.bt.order_backtest`
 namespace method: explicit per-bar orders (market/limit/stop/stop_limit)

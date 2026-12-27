@@ -57,8 +57,8 @@ fn parse_portfolio_allocator(s: &str) -> PyResult<PortfolioAllocator> {
     }
 }
 
-/// Parse `signal_type` (quantwave-9wji.1). Default `"weight"` — a
-/// breaking change from the pre-quantwave-9wji.1 behavior, which always
+/// Parse `signal_type`. Default `"weight"` — a
+/// breaking change from the legacy behavior, which always
 /// treated signal magnitude as a literal share count and silently clamped
 /// equity-based position sizing down to ~1 share. Pass `"shares"` to keep
 /// that legacy behavior.
@@ -75,7 +75,7 @@ fn parse_signal_type(s: &str) -> PyResult<SignalType> {
 
 /// Parse the in-fold optimizer selection for `walk_forward_optimize`. `"grid"`
 /// (default, exhaustive — existing behavior) or `"tpe"` (Bayesian, adaptive subset —
-/// quantwave-lzzq). `n_trials` is required for `"tpe"`.
+/// adaptive subset). `n_trials` is required for `"tpe"`.
 fn parse_in_fold_optimizer(
     optimizer: &str,
     n_trials: Option<usize>,
@@ -307,7 +307,7 @@ fn metrics_to_dict<'py>(py: Python<'py>, m: &PerformanceMetrics) -> PyResult<Bou
     // test_pa_flag_backtest.py — all assert an *exact* key set). Do not add keys
     // here; new additive metrics (calmar/VaR/CVaR/benchmark) live in
     // `extended_metrics_to_dict` / `.extended_metrics()` / `.metrics_with_benchmark()`
-    // instead (quantwave-b5gr).
+    // instead.
     let dict = PyDict::new(py);
     dict.set_item("num_trades", m.num_trades)?;
     dict.set_item("win_rate", m.win_rate)?;
@@ -335,7 +335,7 @@ fn benchmark_metrics_to_dict<'py>(
     Ok(dict)
 }
 
-/// Statistical-trustworthiness diagnostics for a metrics bundle (quantwave-s3iu).
+/// Statistical-trustworthiness diagnostics for a metrics bundle.
 ///
 /// Additive surface only — never merged into `metrics_to_dict`, whose 10 keys are
 /// a frozen, test-enforced contract.
@@ -356,10 +356,10 @@ fn diagnostics_to_dict<'py>(
     Ok(dict)
 }
 
-/// Extended (additive, quantwave-b5gr) metrics: base 10 keys plus
+/// Extended (additive) metrics: base 10 keys plus
 /// `calmar_ratio` / `var_95` / `cvar_95`, a nested `benchmark` dict when
-/// benchmark-relative analytics are attached, and a `diagnostics` dict
-/// (quantwave-s3iu). Opt-in surface — `.metrics()` keeps its original 10-key
+/// benchmark-relative analytics are attached, and a `diagnostics` dict.
+/// Opt-in surface — `.metrics()` keeps its original 10-key
 /// contract untouched.
 fn extended_metrics_to_dict<'py>(
     py: Python<'py>,
@@ -392,10 +392,10 @@ impl PyBacktestConfig {
     /// Execution delay can be 'next_bar' (fill on the next bar's close — the default,
     /// no same-bar look-ahead) or 'same_bar' (fill on the signal bar's own close).
     /// Only use 'same_bar' for close-auction execution or signals built purely from
-    /// bar t-1 data; otherwise it is systematically optimistic (quantwave-zmjw).
+    /// bar t-1 data; otherwise it is systematically optimistic.
     ///
-    /// `signal_type` (only meaningful under `portfolio_mode="shared_capital"`,
-    /// quantwave-9wji.1) controls how signal magnitude is interpreted when
+    /// `signal_type` (only meaningful under `portfolio_mode="shared_capital"`)
+    /// controls how signal magnitude is interpreted when
     /// sizing a new entry: `'weight'` (default) treats it as a fraction of
     /// total equity independent per symbol — e.g. 0.1 = 10% of equity in
     /// that symbol, uncapped, caller keeps the sum of active weights sane
@@ -403,10 +403,10 @@ impl PyBacktestConfig {
     /// QuantConnect `SetHoldings` / vectorbt `targetpercent`); `'target_pct'`
     /// treats it as a weight normalized across all symbols with a non-zero
     /// signal this bar (today's `SignalWeighted` allocator budget, uncapped);
-    /// `'shares'` is the pre-quantwave-9wji.1 behavior — signal magnitude as
+    /// `'shares'` is the legacy behavior — signal magnitude as
     /// a literal share count, which silently clamps equity-based sizing down
     /// to ~1 share for a boolean (0/1) signal. The default changed from
-    /// `'shares'` to `'weight'` in quantwave-9wji.1 (breaking change,
+    /// `'shares'` to `'weight'` (breaking change,
     /// explicitly decided 2026-09-08) — pass `signal_type="shares"`
     /// explicitly to keep the old behavior.
     #[new]
@@ -579,12 +579,12 @@ impl PyBacktestResult {
     }
 
     /// Extended metrics (calmar_ratio, var_95, cvar_95, diagnostics, benchmark=None)
-    /// — additive surface alongside `.metrics()` (quantwave-b5gr).
+    /// — additive surface alongside `.metrics()`.
     fn extended_metrics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         extended_metrics_to_dict(py, &self.inner.metrics())
     }
 
-    /// Statistical-trustworthiness diagnostics for this run (quantwave-s3iu):
+    /// Statistical-trustworthiness diagnostics for this run:
     /// thin-sample warnings and undefined (NaN) metrics.
     fn diagnostics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         diagnostics_to_dict(py, &self.inner.metrics())
@@ -634,7 +634,7 @@ impl PyBacktestReport {
 
     /// Polars DataFrame of the equity curve over time (same shape as
     /// `BacktestResult.equity_curve`). Additive — mirrors the single-run
-    /// accessor for the report path (quantwave-hyee).
+    /// accessor for the report path.
     #[getter]
     fn equity_curve(&self) -> PyDataFrame {
         PyDataFrame(self.inner.result.equity_curve.clone())
@@ -642,7 +642,7 @@ impl PyBacktestReport {
 
     /// Core summary statistics from the backtest (same contract as
     /// `BacktestResult.stats()`). Additive — mirrors the single-run accessor
-    /// for the report path (quantwave-hyee).
+    /// for the report path.
     fn stats<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         stats_to_dict(py, &self.inner.result.stats)
     }
@@ -652,12 +652,12 @@ impl PyBacktestReport {
     }
 
     /// Extended metrics (calmar_ratio, var_95, cvar_95, diagnostics, benchmark=None)
-    /// — additive surface alongside `.metrics()` (quantwave-b5gr).
+    /// — additive surface alongside `.metrics()`.
     fn extended_metrics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         extended_metrics_to_dict(py, &self.inner.metrics)
     }
 
-    /// Statistical-trustworthiness diagnostics for this run (quantwave-s3iu):
+    /// Statistical-trustworthiness diagnostics for this run:
     /// thin-sample warnings and undefined (NaN) metrics.
     fn diagnostics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         diagnostics_to_dict(py, &self.inner.metrics)
@@ -679,7 +679,7 @@ impl PyBacktestReport {
 
     /// Self-contained HTML tear sheet: equity, drawdown, metrics, trades, monthly
     /// returns heatmap, rolling Sharpe/vol, trade blotter, and run metadata
-    /// (quantwave-b5gr). All new sections are additive; `benchmark_returns` is
+    /// All new sections are additive; `benchmark_returns` is
     /// optional and adds a Benchmark-Relative section when supplied.
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (title=None, seed=None, run_metadata=None, benchmark_returns=None, rolling_window=None))]
@@ -881,7 +881,7 @@ fn run_walk_forward_optimize_py(
 }
 
 // ---------------------------------------------------------------------------
-// Order-driven backtest (`.bt.order_backtest`, quantwave-bbhb).
+// Order-driven backtest (`.bt.order_backtest`).
 //
 // Additive surface: wraps `quantwave_backtest::run_order_simulation` (the
 // order-execution core in `order_exec.rs`/`orders.rs`, which this file does
@@ -1183,7 +1183,7 @@ fn order_equity_to_df(points: &[quantwave_backtest::EquityPoint]) -> PyResult<Da
     DataFrame::new(cols).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
-/// Order-driven backtest (quantwave-bbhb): runs `run_order_simulation` over an
+/// Order-driven backtest: runs `run_order_simulation` over an
 /// OHLC frame given an explicit, long-format per-bar order spec (columns
 /// `bar_index, side, type, qty, price, trigger` — `price`/`trigger` nullable).
 /// `side` is `"buy"`/`"sell"`; `type` is one of `"market"`/`"limit"`/`"stop"`/

@@ -3,7 +3,7 @@
 //! WebAssembly bindings that expose a curated subset of
 //! [`quantwave-core`](https://docs.rs/quantwave-core)'s streaming indicators to
 //! JavaScript, so QuantWave can compute indicators **in the browser** with no
-//! Python and no server. This is the v1 tracer bullet (bead `quantwave-stb8`):
+//! Python and no server. This v1 tracer bullet exposes
 //! the curated, chart-friendly subset — **SuperTrend**, **RSI**, **EMA**,
 //! Ehlers' **CyberCycle**, **Renko** and **Kagi** bar builders, and the
 //! **harmonic pattern scanner**. Full coverage, an npm package and a CI wasm

@@ -1,4 +1,4 @@
-"""Gold-standard parity cases (quantwave-5ipk.2).
+"""Gold-standard parity cases.
 
 Constructor args mirror quantwave-core unit tests that load each fixture.
 """

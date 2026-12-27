@@ -119,7 +119,7 @@ use quantwave_core::indicators::wavetrend::WaveTrend as CoreWaveTrend;
 use quantwave_core::indicators::zero_lag::ZeroLag as CoreZeroLag;
 use quantwave_core::traits::Next;
 
-// -- quantwave-lt3t: streaming-class PyO3 binding gap fixes (batch/streaming parity) --
+// -- streaming-class PyO3 binding gap fixes (batch/streaming parity) --
 use quantwave_core::indicators::adaptive_ema::AdaptiveEMA as CoreAdaptiveEma;
 use quantwave_core::indicators::autotune::AutoTuneFilter as CoreAutotuneFilter;
 use quantwave_core::indicators::gap_momentum::GapMomentum as CoreGapMomentum;
@@ -161,7 +161,7 @@ use quantwave_core::{
     CDLXSIDEGAP3METHODS,
 };
 
-// ML Feature extractors (for quantwave-gw7s canonical notebook + validation)
+// ML Feature extractors (for canonical notebook + validation)
 use quantwave_core::features::cyber_cycle::CyberCycleFeatureExtractor as CoreCyberCycleFE;
 use quantwave_core::features::griffiths_dominant_cycle::GriffithsDominantCycleFeatureExtractor as CoreGriffithsDCFE;
 use quantwave_core::features::hurst::HurstFeatureExtractor as CoreHurstFE;
@@ -353,7 +353,7 @@ pub struct HeikinAshiResult {
     pub close: f64,
 }
 
-// --- PA / MarketStructure + Geometric foundation (quantwave-5thj) ---
+// --- PA / MarketStructure + Geometric foundation ---
 #[pyclass(get_all)]
 #[derive(Clone)]
 pub struct SwingPointResult {
@@ -2715,7 +2715,7 @@ pub fn nse_risk_free_rate() -> f64 {
 }
 
 // ============================================================================
-// ML Feature Extractors (quantwave-gw7s: validation harness + canonical notebook)
+// ML Feature Extractors (validation harness + canonical notebook)
 // Exposes the rich feature structs from quantwave-core/src/features/* as
 // streaming Objects + batch fns. This enables the notebook to build feature
 // matrices from the *new toolkit* using the exact same Next impls tested in Rust.
@@ -3563,7 +3563,7 @@ pub fn zscore(period: u64, series: Vec<f64>) -> Vec<f64> {
     series.into_iter().map(|x| ind.next(x)).collect()
 }
 
-// --- quantwave-lt3t: streaming_class() PyO3-binding gap fixes ---
+// --- streaming_class() PyO3-binding gap fixes ---
 //
 // These indicators already had a real `Next<T>` streaming implementation in
 // quantwave-core; only the PyO3 binding (and thus `quantwave.streaming_class()`)
@@ -3854,7 +3854,7 @@ impl GapMomentum {
     }
 }
 
-// --- Candlestick patterns (quantwave-lt3t): all 61 already have native
+// --- Candlestick patterns: all 61 already have native
 // O(1) `Next<(f64,f64,f64,f64)>` streaming implementations in quantwave-core
 // (see quantwave-core/src/indicators/patterns/); only the PyO3 binding was
 // missing. Zero-arg constructors — no configurable `penetration`/settings
@@ -4289,7 +4289,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<TruncatedBandpass>()?;
     m.add_function(wrap_pyfunction!(truncatedbandpass, m)?)?;
 
-    // -- quantwave-lt3t: streaming_class() PyO3-binding gap fixes --
+    // -- streaming_class() PyO3-binding gap fixes --
     m.add_class::<Cmo>()?;
     m.add_function(wrap_pyfunction!(cmo, m)?)?;
     m.add_class::<Trix>()?;
@@ -4348,7 +4348,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<GapMomentum>()?;
     m.add_function(wrap_pyfunction!(gap_momentum, m)?)?;
 
-    // -- quantwave-lt3t: candlestick pattern streaming bindings (all 61) --
+    // -- candlestick pattern streaming bindings (all 61) --
     m.add_class::<Cdl2Crows>()?;
     m.add_function(wrap_pyfunction!(cdl2crows, m)?)?;
     m.add_class::<Cdl3BlackCrows>()?;

@@ -1,7 +1,7 @@
-//! ML Feature Validation Harness for quantwave-gw7s (under epic quantwave-4ps).
+//! ML Feature Validation Harness.
 //!
 //! This is the critical verification infrastructure that closes the loop on
-//! quantwave-4ub research findings. It lives ONLY in quantwave-core/tests/ per
+//! ML feature research findings. It lives ONLY in quantwave-core/tests/ per
 //! project convention (root-level tests/ prohibited).
 //!
 //! WHAT IS TESTED:
@@ -23,10 +23,10 @@
 //! - Core extractors: quantwave-core/src/features/{cyber_cycle,hurst,trendflex,instantaneous_trendline,regime}.rs
 //! - Wrapped indicators: quantwave-core/src/indicators/*.rs (Ehlers citations in each)
 //! - Regime concepts: quantwave-core/src/regimes/mod.rs + submodules + analytics.rs
-//! - Research: quantwave-4ub notes (via feature module docs)
+//! - Research: feature module docs
 //! - No external gold_standard/*.json added (derived features; no published scalar vectors for these exact composites).
 //!
-//! 2026-05-31 IST: Initial harness authored as part of quantwave-gw7s.
+//! 2026-05-31 IST: Initial harness authored.
 
 use approx::assert_relative_eq;
 use proptest::prelude::*;
