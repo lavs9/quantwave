@@ -82,6 +82,15 @@ Gold-standard vectors, proptests, TA-Lib parity, and Python FFI parity — machi
 
 </div>
 
+<div class="qw-card" markdown="1">
+
+### Companion Ecosystem
+Extend the same `Next<T>` core into **browser charting** ([`@quantwave/wasm`](https://www.npmjs.com/package/@quantwave/wasm) + [`quantwave-charts`](https://github.com/lavs9/quantwave-charts) for Lightweight Charts / uPlot / ECharts) and **PyTorch deep learning** ([`quantwave-nn`](https://github.com/lavs9/quantwave-nn) with TIN/KAN/Fuzzy autograd layers and `PSR`/`DSR`/`PBO` benchmarks).
+
+[Web charting →](https://github.com/lavs9/quantwave-charts) · [Neural networks →](https://github.com/lavs9/quantwave-nn)
+
+</div>
+
 </div>
 
 ## Quickstart
