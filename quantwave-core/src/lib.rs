@@ -23,16 +23,22 @@
 //! User guides: <https://lavs9.github.io/quantwave/guides/rust/>
 //! Full API: <https://docs.rs/quantwave-core>
 
+#[cfg(feature = "features")]
 pub mod features;
 pub mod indicators;
+#[cfg(feature = "ml")]
 pub mod ml;
+#[cfg(feature = "options_india")]
 pub mod options_india;
+#[cfg(feature = "portfolio")]
 pub mod portfolio;
+#[cfg(feature = "regimes")]
 pub mod regimes;
 pub mod streaming;
 pub mod traits;
 pub mod utils;
 
+#[cfg(feature = "regimes")]
 pub use regimes::analytics::*;
 
 #[cfg(any(test, feature = "test_utils"))]
@@ -73,6 +79,7 @@ pub use indicators::microstructure::{
 pub use indicators::momentum::*;
 pub use indicators::obvm::Obvm;
 pub use indicators::overlap::*;
+#[cfg(feature = "regimes")]
 pub use indicators::pa_confluence::{
     ConfluenceContext, enrich_pa_event, filter_confluent_events, passes_confluence_filter,
     regime_to_label, score_pa_event,
@@ -129,6 +136,7 @@ pub use indicators::vortex::VortexIndicator;
 pub use indicators::vpn::VPNIndicator;
 pub use indicators::vwap::AnchoredVWAP;
 pub use indicators::wavetrend::WaveTrend;
+#[cfg(feature = "options_india")]
 pub use options_india::OptionType;
 pub use streaming::{StreamingReadiness, TrackedNext, track, warmup_from_params};
 pub use traits::{IndicatorConfig, Next, SmoothingAlgorithm};

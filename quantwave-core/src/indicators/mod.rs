@@ -87,6 +87,7 @@ pub mod obvm;
 pub mod oc_price_rsi;
 pub mod one_euro_filter;
 pub mod overlap;
+#[cfg(feature = "regimes")]
 pub mod pa_confluence;
 pub mod pairs_rotation;
 pub mod pattern;

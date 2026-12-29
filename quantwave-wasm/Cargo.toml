@@ -1,6 +1,6 @@
 [package]
 name = "quantwave-wasm"
-version = "0.1.0"
+version = "0.14.1"
 edition = "2024"
 license = "MIT"
 authors = ["Mayank Lavania"]
@@ -16,7 +16,7 @@ workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-quantwave-core = { workspace = true }
+quantwave-core = { workspace = true, default-features = false }
 wasm-bindgen = "0.2"
 
 [dev-dependencies]

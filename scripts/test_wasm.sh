@@ -14,8 +14,12 @@ NODE_OUT="$TARGET_DIR/wasm-node"
 PKG_OUT="$TARGET_DIR/wasm-pkg"
 MAX_GZIP_BYTES=$((512 * 1024)) # 512 KiB strict budget (limit: 1.5 MiB)
 
+echo "== quantwave-wasm: codegen drift check =="
+python3 scripts/generate_wasm_bindings.py --check
+
 echo "== quantwave-wasm: build bundler (npm) + nodejs packages =="
-wasm-pack build --target bundler --out-dir "../$PKG_OUT" quantwave-wasm --release
+wasm-pack build --target bundler --scope quantwave --out-dir "../$PKG_OUT" quantwave-wasm --release
+python3 scripts/prepare_wasm_npm.py "$PKG_OUT"
 wasm-pack build --target nodejs --out-dir "../$NODE_OUT" quantwave-wasm --release
 
 WASM_FILE="$PKG_OUT/quantwave_wasm_bg.wasm"

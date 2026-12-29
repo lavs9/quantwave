@@ -16,20 +16,25 @@ keywords.workspace = true
 workspace = true
 
 [features]
-default = []
+default = ["portfolio", "regimes", "options_india", "ml", "features"]
+portfolio = ["dep:nalgebra"]
+regimes = ["dep:statrs"]
+options_india = ["dep:chrono"]
+ml = ["regimes"]
+features = ["regimes"]
 test_utils = []
 
 [dependencies]
 thiserror = { workspace = true }
 approx = { workspace = true }
-chrono = { workspace = true }
+chrono = { workspace = true, optional = true }
 log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 rand = { workspace = true, optional = true }
 rustfft = { workspace = true, optional = true }
-nalgebra = { workspace = true }
-statrs = { workspace = true }
+nalgebra = { workspace = true, optional = true }
+statrs = { workspace = true, optional = true }
 
 [dev-dependencies]
 # Parity oracle for the test suite and baseline for `benches/talib_comparison`.

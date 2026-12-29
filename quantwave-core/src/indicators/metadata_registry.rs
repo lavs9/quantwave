@@ -242,8 +242,11 @@ use crate::indicators::vpn::VPN_METADATA;
 use crate::indicators::vwap::VWAP_METADATA;
 use crate::indicators::wavetrend::WAVETREND_METADATA;
 use crate::indicators::zero_lag::ZERO_LAG_METADATA;
+#[cfg(feature = "regimes")]
 use crate::regimes::gaussian_hmm::GAUSSIAN_HMM_METADATA;
+#[cfg(feature = "regimes")]
 use crate::regimes::gaussian_hmm::LAMBDA_HMM_METADATA;
+#[cfg(feature = "regimes")]
 use crate::regimes::hmm_forecast::HMM_FORECAST_METADATA;
 
 /// Slug + metadata pair for codegen and discovery.
@@ -971,6 +974,7 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         struct_name: "GaussianFilter",
         source_file: "gaussian",
     },
+    #[cfg(feature = "regimes")]
     RegisteredMetadata {
         slug: "gaussian_hmm",
         meta: &GAUSSIAN_HMM_METADATA,
@@ -1043,6 +1047,7 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         struct_name: "Hma",
         source_file: "hma",
     },
+    #[cfg(feature = "regimes")]
     RegisteredMetadata {
         slug: "hmm_forecast",
         meta: &HMM_FORECAST_METADATA,
@@ -1157,6 +1162,7 @@ pub static ALL_REGISTERED: &[RegisteredMetadata] = &[
         struct_name: "LaguerreRsi",
         source_file: "laguerre_rsi",
     },
+    #[cfg(feature = "regimes")]
     RegisteredMetadata {
         slug: "lambda_hmm",
         meta: &LAMBDA_HMM_METADATA,
@@ -1832,6 +1838,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &GAP_MOMENTUM_METADATA,
     &GARMAN_KLASS_VOL_METADATA,
     &GAUSSIAN_FILTER_METADATA,
+    #[cfg(feature = "regimes")]
     &GAUSSIAN_HMM_METADATA,
     &GENERALIZED_LAGUERRE_METADATA,
     &GEOMETRIC_PATTERNS_METADATA,
@@ -1844,6 +1851,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &HEIKIN_ASHI_METADATA,
     &HIGH_PASS_METADATA,
     &HMA_METADATA,
+    #[cfg(feature = "regimes")]
     &HMM_FORECAST_METADATA,
     &HOMODYNE_DISCRIMINATOR_METADATA,
     &HT_DCPERIOD_METADATA,
@@ -1863,6 +1871,7 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &LAGUERRE_FILTER_METADATA,
     &LAGUERRE_OSCILLATOR_METADATA,
     &LAGUERRE_RSI_METADATA,
+    #[cfg(feature = "regimes")]
     &LAMBDA_HMM_METADATA,
     &LINREG_METADATA,
     &MACD_METADATA,
@@ -1957,4 +1966,4 @@ pub static ALL_INDICATOR_METADATA: &[&IndicatorMetadata] = &[
     &ZSCORE_METADATA,
 ];
 
-pub const METADATA_COUNT: usize = 242;
+pub const METADATA_COUNT: usize = ALL_REGISTERED.len();

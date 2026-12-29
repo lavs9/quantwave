@@ -155,6 +155,48 @@ jobs:
           skip-existing: true
           verbose: true
 
+  publish-wasm:
+    name: Publish @quantwave/wasm (npm)
+    needs: [publish-rust]
+    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: jetli/wasm-pack-action@v0.4.0
+
+      - name: Build, verify size budget, and run Node parity tests
+        run: ./scripts/test_wasm.sh
+
+      - name: Publish @quantwave/wasm to npm (idempotent)
+        working-directory: target/wasm-pkg
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "${NAME}@${VERSION} already published on npm; skipping."
+            exit 0
+          fi
+          npm publish --access public --provenance
+
   create-github-release:
     name: Create GitHub Release
     needs: [publish-rust, publish-python]
