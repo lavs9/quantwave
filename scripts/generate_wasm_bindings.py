@@ -256,14 +256,20 @@ def parse_record_fields(body: str) -> list[tuple[str, str, str]]:
 
 
 def load_metadata() -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    sys.path.insert(0, str(ROOT / "quantwave-py" / "python"))
-    from quantwave._metadata_generated import GENERATED_ENTRIES  # type: ignore
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_metadata_generated", METADATA_GEN_PY)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load {METADATA_GEN_PY}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    generated = mod.GENERATED_ENTRIES
 
     overlay: dict[str, dict[str, Any]] = {}
     if OVERLAY_JSON.exists():
         raw = json.loads(OVERLAY_JSON.read_text(encoding="utf-8"))
         overlay = {k: v for k, v in raw.items() if not k.startswith("_") and isinstance(v, dict)}
-    return dict(GENERATED_ENTRIES), overlay
+    return dict(generated), overlay
 
 
 def load_registry_names() -> dict[str, str]:
