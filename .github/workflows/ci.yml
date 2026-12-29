@@ -56,6 +56,8 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'scripts/test_wasm.sh'
+              - 'scripts/generate_wasm_bindings.py'
+              - 'scripts/prepare_wasm_npm.py'
               - '.github/workflows/ci.yml'
 
   sanity:
