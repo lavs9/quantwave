@@ -1,36 +1,39 @@
-# Dependabot keeps dependencies patched across all three ecosystems in this repo.
-# Grouped, weekly, low-noise: security updates land as they're disclosed; version
-# bumps are batched so the PR queue stays small.
+# Dependabot keeps dependencies patched across cargo and GitHub Actions.
+# Low-noise, twice-monthly (~fortnightly) grouped PRs:
+#   - cargo: patch bumps only (major/minor bumps ignored so pinned stacks like
+#     polars 0.46 / pyo3 0.23 and breaking upgrades like approx 0.5 -> 0.7 are
+#     done deliberately). Security updates still run automatically.
+#   - github-actions: grouped twice-monthly so action runtimes stay current.
 version: 2
 updates:
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    # polars 0.46 -> 0.54 is a breaking, multi-crate migration that does not
-    # compile in-tree (polars-stream fails) and is pinned back by pyo3-polars
-    # 0.20; it must be done as a deliberate migration, not an automated bump.
-    # Ignore its major/minor bumps so routine patches aren't blocked behind it.
+      interval: "cron"
+      cronjob: "0 4 1,15 * *"
+    open-pull-requests-limit: 3
     ignore:
+      # polars 0.46 / pyo3-polars 0.20 / pyo3 0.23 are coupled and must be
+      # upgraded together as a deliberate migration.
       - dependency-name: "polars"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "polars-core"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "polars-arrow"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Keep automated Rust PRs to safe patch updates only.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       rust-dependencies:
         patterns: ["*"]
 
-  # The Python package is a maturin/PyO3 wrapper — its only runtime dep is the
-  # optional `polars` extra; the real dependency surface is Rust (cargo) + CI
-  # actions, so those are what Dependabot watches.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
+      interval: "cron"
+      cronjob: "0 4 1,15 * *"
+    open-pull-requests-limit: 2
     groups:
       github-actions:
         patterns: ["*"]
