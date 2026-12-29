@@ -49,6 +49,7 @@ QuantWave is no longer early-stage. It ships with production-ready depth across 
 - **Streaming & Batch Parity** — The same mathematical logic powers both high-speed Polars pipelines and low-latency streaming via the universal `Next<T>` trait — *including the backtester*, so a strategy backtests and trades from one codebase
 - **Gold-Standard Validation** — Every indicator is tested against reference implementations for correctness
 - **Causal ML & Neural-Network Building Blocks** — Leakage-free normalizers (`RollingZScore`, `RollingRobustMad`, `ExpandingScaler`, `RevIn` with train/eval freeze), causal windowing, `FuzzyEncoder`, `DriftMonitor`, `triple_barrier`, and `KAN`/`TIN` primitives in `quantwave.ml`. For PyTorch models, autograd wrappers, and `PSR`/`DSR`/`PBO` NN benchmarks, see companion repo **[`quantwave-nn`](https://github.com/lavs9/quantwave-nn)** ([PyPI](https://pypi.org/project/quantwave-nn/)).
+- **Browser & Web Charting (WASM)** — **201 bound streaming indicators** + **242 metadata entries** compiled to `~218 KiB` gzipped as **[`@quantwave/wasm`](https://www.npmjs.com/package/@quantwave/wasm)** (`evalBatch`, live `preview()`/`reset()`, zero Python runtime). For TypeScript adapters (**TradingView Lightweight Charts**, **uPlot**, **ECharts**), examples, integration recipes, and benchmarks, see companion repo **[`quantwave-charts`](https://github.com/lavs9/quantwave-charts)** ([npm](https://www.npmjs.com/package/@quantwave/charts)).
 
 ## Core Strengths
 
@@ -119,6 +120,7 @@ The same engine runs order-driven fills (`.bt.order_backtest`), risk overlays (`
 - [Browse All Indicators](https://lavs9.github.io/quantwave/guides/indicators/)
 - [See Real Benchmarks](https://lavs9.github.io/quantwave/benchmarks/)
 - [Neural Networks (`quantwave-nn`)](https://github.com/lavs9/quantwave-nn) — PyTorch TIN/KAN/Fuzzy layers, causal backbones, and `PSR`/`DSR`/`PBO` benchmarks ([PyPI](https://pypi.org/project/quantwave-nn/))
+- [Web Charting (`quantwave-charts`)](https://github.com/lavs9/quantwave-charts) — TypeScript adapters for Lightweight Charts, uPlot, and ECharts powered by [`@quantwave/wasm`](https://www.npmjs.com/package/@quantwave/wasm) ([npm](https://www.npmjs.com/package/@quantwave/charts))
 - [Agent Skill (`skills/quantwave/`)](skills/quantwave/) — installable skill teaching coding agents QuantWave's workflows, `ML`/`quantwave-nn` boundary, and silent numeric traps + standalone `check_usage.py` linter ([guide](https://lavs9.github.io/quantwave/guides/agent-skill/))
 - [llms.txt](https://lavs9.github.io/quantwave/llms.txt) (AI crawler index)
 - [Latest Release Notes](https://github.com/lavs9/quantwave/releases/latest)

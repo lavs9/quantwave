@@ -39,7 +39,8 @@ Read the branch reference before acting when it applies:
 | Options Greeks / IV / chain analytics | `from quantwave import options` |
 | Kelly portfolio sizing | `from quantwave.portfolio import kelly_portfolio, kelly_scenarios` |
 | Causal ML normalizers / windows / KAN / TIN | `quantwave.ml`, `feature_screener`, `feature_labels`, `feature_splits` |
-| PyTorch autograd layers & NN backbones | Companion package `quantwave-nn` (`pip install "quantwave-nn[torch]"`) |
+| PyTorch autograd layers & NN backbones | Companion package `quantwave-nn` (`pip install "quantwave-nn[torch]"`, [repo](https://github.com/lavs9/quantwave-nn)) |
+| Browser / Web charting (JS/TS + WASM) | [`@quantwave/wasm`](https://www.npmjs.com/package/@quantwave/wasm) + [`@quantwave/charts`](https://www.npmjs.com/package/@quantwave/charts) ([repo](https://github.com/lavs9/quantwave-charts)) |
 
 ## Discovery quick reference
 
