@@ -162,6 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # Required for npm OIDC Trusted Publishing (no NPM_TOKEN).
       id-token: write
     steps:
       - uses: actions/checkout@v7
@@ -173,7 +174,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          registry-url: "https://registry.npmjs.org"
+
+      - name: Ensure npm >= 11.5.1 for Trusted Publishing (OIDC)
+        run: npm install -g npm@latest
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -184,10 +187,8 @@ jobs:
       - name: Build, verify size budget, and run Node parity tests
         run: ./scripts/test_wasm.sh
 
-      - name: Publish @quantwave/wasm to npm (idempotent)
+      - name: Publish @quantwave/wasm to npm via Trusted Publishing (idempotent)
         working-directory: target/wasm-pkg
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           NAME=$(node -p "require('./package.json').name")
           VERSION=$(node -p "require('./package.json').version")
