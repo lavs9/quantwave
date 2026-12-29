@@ -24,6 +24,6 @@ wasm-bindgen-test = "0.3"
 
 # Disable bundled wasm-opt because CI's wasm-pack v0.9.1 ships an older
 # wasm-opt that rejects Rust's multi-table WASM output; gzipped size stays
-# ~38 KiB (well under the 512 KiB budget).
+# ~220 KiB for all 201 indicators + 242 metadata entries (budget: 512 KiB).
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = false

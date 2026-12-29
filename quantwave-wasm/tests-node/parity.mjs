@@ -196,6 +196,87 @@ const approxEq = (a, b, tol = 1e-9) => (a === null || Number.isNaN(a)) ? Number.
   if (!ok) failures++;
 }
 
+// ---- Batch Float64Array, preview(), reset(), metadata() ----
+{
+  const highs = Float64Array.from(bars, (b) => b[0]);
+  const lows = Float64Array.from(bars, (b) => b[1]);
+  const closes = Float64Array.from(bars, (b) => b[2]);
+
+  // SuperTrend evalBatch matches streaming bit-for-bit.
+  const stB = new qw.SuperTrend(10, 3.0);
+  const stFlat = stB.evalBatch(highs, lows, closes);
+  const stHex = Array.from(stFlat, toHex);
+  const stOk =
+    stFlat instanceof Float64Array &&
+    qw.SuperTrend.outputCount() === 2 &&
+    stHex.length === fx.supertrend.length &&
+    stHex.every((v, i) => v === fx.supertrend[i]);
+  console.log(`${stOk ? "PASS" : "FAIL"} evalBatch SuperTrend Float64Array bit-identical`);
+  if (!stOk) failures++;
+
+  // preview() non-mutation + reset() replay on Rsi.
+  const rsiP = new qw.Rsi(14);
+  const firstTen = closes.slice(0, 10);
+  const rBatch10 = rsiP.evalBatch(firstTen);
+  const prevA = rsiP.preview(9999.0);
+  const prevB = rsiP.preview(1.0);
+  const nextCommitted = rsiP.next(closes[10]);
+  rsiP.reset();
+  const rAll = rsiP.evalBatch(closes);
+  const prOk =
+    prevA !== prevB &&
+    toHex(nextCommitted) === toHex(rAll[10]) &&
+    rBatch10.length === 10 &&
+    toHex(rBatch10[9]) === toHex(rAll[9]);
+  console.log(`${prOk ? "PASS" : "FAIL"} preview()/reset()/evalBatch() on Rsi`);
+  if (!prOk) failures++;
+
+  // Length mismatch throws.
+  let threw = false;
+  try {
+    stB.evalBatch(highs.slice(0, 5), lows, closes);
+  } catch {
+    threw = true;
+  }
+  console.log(`${threw ? "PASS" : "FAIL"} evalBatch rejects mismatched lengths`);
+  if (!threw) failures++;
+  stB.free();
+  rsiP.free();
+
+  // Generated wrappers smoke + batch/preview/reset parity.
+  const cci = new qw.Cci(14);
+  const cciBatch = cci.evalBatch(highs, lows, closes);
+  cci.reset();
+  const cciStepOk =
+    cciBatch.length === closes.length &&
+    cciBatch.every((v, i) => toHex(v) === toHex(cci.next(highs[i], lows[i], closes[i])));
+  console.log(`${cciStepOk ? "PASS" : "FAIL"} generated Cci evalBatch == next()`);
+  if (!cciStepOk) failures++;
+  cci.free();
+
+  const aroon = new qw.Aroon(14);
+  const arBatch = aroon.evalBatch(highs, lows);
+  const arOk = arBatch instanceof Float64Array && qw.Aroon.outputCount() === 2 && arBatch.length === closes.length * 2;
+  console.log(`${arOk ? "PASS" : "FAIL"} generated Aroon evalBatch shape`);
+  if (!arOk) failures++;
+  aroon.free();
+
+  // Runtime metadata() JSON export.
+  const meta = JSON.parse(qw.metadata());
+  const stMeta = meta.find((m) => m.slug === "supertrend");
+  const rsiMeta = meta.find((m) => m.slug === "rsi");
+  const metaOk =
+    Array.isArray(meta) &&
+    meta.length === qw.indicatorCount() &&
+    meta.length >= 242 &&
+    stMeta?.pane === "overlay" &&
+    stMeta?.wasmClass === "SuperTrend" &&
+    rsiMeta?.pane === "subpane" &&
+    rsiMeta?.wasmClass === "Rsi";
+  console.log(`${metaOk ? "PASS" : "FAIL"} metadata() JSON (${meta.length} indicators)`);
+  if (!metaOk) failures++;
+}
+
 if (failures) {
   console.error(`${failures} parity failure(s)`);
   process.exit(1);
